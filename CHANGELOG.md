@@ -1,3 +1,8 @@
+## [2.0.7] – 2026-03-28
+### Updated
+
+- dependencies are updated 
+
 ## [2.0.6] – 2025-08-09
 ### Updated
 
