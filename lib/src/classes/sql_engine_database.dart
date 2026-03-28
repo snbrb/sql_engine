@@ -269,7 +269,7 @@ class SqlEngineDatabase {
   /// close database connection
   void close() {
     try {
-      _db!.dispose();
+      _db!.close();
     } catch (e) {
       throw SqlEngineException('Error closing database', e);
     }
@@ -323,7 +323,7 @@ class SqlEngineDatabase {
           }
         }
       } finally {
-        stmt.dispose();
+        stmt.close();
       }
     } on Exception catch (e) {
       if (enableLog) {

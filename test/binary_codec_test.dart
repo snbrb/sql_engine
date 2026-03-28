@@ -71,10 +71,10 @@ Future<void> createSampleData(SqlEngineDatabase db) async {
   // Order Items
   await db.runSql(
     'INSERT INTO order_items (id, order_id, product_name, quantity, price) VALUES '
-    '(1, 1, "Product A", 2, 10.99), '
-    '(2, 1, "Product B", 1, 15.50), '
-    '(3, 2, "Product C", 3, 5.25), '
-    '(4, 3, "Product A", 1, 10.99)',
+    "(1, 1, 'Product A', 2, 10.99), "
+    "(2, 1, 'Product B', 1, 15.50), "
+    "(3, 2, 'Product C', 3, 5.25), "
+    "(4, 3, 'Product A', 1, 10.99)",
   );
 }
 
