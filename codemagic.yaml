@@ -31,10 +31,11 @@ workflows:
           flutter test
       - name: Publish dry run
         script: |
-          # earlier steps (pub get in example/) may rewrite tracked lock files,
-          # which makes pub warn about a dirty git state
+          # the example/ steps regenerate tracked platform files (plugin
+          # registrants, lock file, analysis_options); pub warns about a dirty
+          # git state, so restore them before validating
           git status --short
-          git checkout -- example/pubspec.lock || true
+          git checkout -- example
           dart pub publish --dry-run
     artifacts:
       - coverage/lcov.info
