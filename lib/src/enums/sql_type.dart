@@ -1,9 +1,21 @@
+/// Column storage types.
 enum SqlType {
+  /// 64-bit integer (`int`).
   integer,
+
+  /// 8-byte float (`double`).
   real,
+
+  /// UTF-8 text (`String`).
   text,
+
+  /// Binary data (`List<int>`).
   blob,
+
+  /// Stored as `0`/`1` (`bool`).
   boolean,
+
+  /// Stored as epoch milliseconds (`DateTime`).
   date;
 
   /// Returns the SQL string representation (e.g. SqlType.integer, SqlType.text)

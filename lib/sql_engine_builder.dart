@@ -4,8 +4,9 @@ import 'package:source_gen/source_gen.dart';
 import 'src/generators/sql_database_generator.dart';
 import 'src/generators/sql_engine_generator.dart';
 
-/// Instance of [SharedPartBuilder] that executes the [DataModelGenerator] and
-/// returns a part of a generated file.
+/// The `build_runner` entry point: runs the table generator and the
+/// `@SqlDatabase` generator and writes a `.g.dart` part file next to each
+/// annotated model.
 Builder sqlEngineBuilder(BuilderOptions options) => PartBuilder(
   <Generator>[
     SqlEngineGenerator(),

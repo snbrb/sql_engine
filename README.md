@@ -17,6 +17,9 @@
 - **Model mapping** – `fromRow` / `toRow` helpers are generated for each table.
 - **Generated CRUD helpers** – just call `UserCrudHelpers.insert(...)` with named args.
 - **No mirrors, no hidden allocations** – works on Flutter, server, CLI, Wasm.
+- **Typed, always-bound queries** *(2.1)* – `Where`, `OrderBy`, paging, `count`/`exists`/aggregates.
+- **Safe transactions** *(2.1)* – nested via savepoints, `immediate`/`exclusive` modes, typed errors.
+- **Batch writes, streaming and live queries** *(2.1)* – `insertAll`, `upsertAll`, `queryStream`, `watch`.
 
 
 ---
@@ -103,16 +106,19 @@ Supported value types:
 
 ```yaml
 dependencies:
-  sql_engine: ^2.0.1
-  sqlite3: ^2.3.0    # native engine
-  build_runner: ^2.4.6
-  source_gen: ^1.5.0
+  sql_engine: ^2.1.0
+
+dev_dependencies:
+  build_runner: ^2.15.1
 ```
 
 ```bash
 flutter pub get
-dart run build_runner build --delete-conflicting-outputs
+dart run build_runner build
 ```
+
+`sqlite3`, `source_gen` and `analyzer` come in transitively. (`--delete-conflicting-outputs`
+has been removed in recent `build_runner` versions.)
 
 ---
 
@@ -265,6 +271,119 @@ final rows = await db.runSql('''
 
 ---
 
+## What's new in 2.1
+
+### Typed queries (no string building, values always bound)
+
+```dart
+final rows = await db.query(
+  'users',
+  where: Where.gte('age', 18) & (Where.like('name', 'A%') | Where.isNull('nick')),
+  orderBy: [OrderBy.desc('created_at'), OrderBy.asc('id')],
+  limit: 20,
+  offset: 40,
+);
+await db.count('users', where: Where.eq('active', 1));
+await db.exists('users', where: Where.eq('email', mail));
+await db.aggregate('orders', AggregateFn.sum, 'total');
+```
+
+* **Keyset pagination** (fast for deep pages): `where: Where.gt('id', lastId)`, `orderBy: [OrderBy.asc('id')]`, `limit: 50`.
+* `Where.inList` handles any list size: above 500 values it binds one JSON array instead of one variable per value, so SQLite's variable limit never bites.
+* Identifiers are quoted with `quoteIdentifier`. Raw `Where.raw('…', [params])` is available for anything else.
+* Generated models get `findUsersBy(where:, orderBy:, limit:, offset:)`, `countUsers()` and `insertAllUsers([...])`; `insertUser` now returns the new row id.
+
+### Batch writes
+
+```dart
+await db.insertAll('events', rows);                       // one transaction, one prepared statement
+await db.upsertAll('users', rows, conflictColumns: ['email']);
+await db.insertRow('tags', {'name': 'x'}, conflict: ConflictAlgorithm.ignore);
+await db.updateWhere('users', {'active': 0}, Where.lt('last_seen', cutoff));
+await db.deleteWhere('users', Where.eq('banned', 1));
+await db.truncate('log');                                  // also resets AUTOINCREMENT
+await db.purgeDeleted('users', olderThan: DateTime.now().subtract(Duration(days: 30)));
+```
+
+`INSERT … RETURNING`, `WITH …` and `PRAGMA …` now work through `runSql` and return rows.
+
+### Transactions
+
+```dart
+await db.transaction(() async {
+  await db.insertRow('a', {'x': 1});
+  try {
+    await db.transaction(() async {          // nested ⇒ SAVEPOINT
+      await db.insertRow('a', {'x': 2});
+      throw StateError('undo just this part');
+    });
+  } on SqlEngineException {/* outer transaction continues */}
+}, mode: TransactionMode.immediate);        // deferred | immediate | exclusive
+```
+
+Top-level transactions on one `SqlEngineDatabase` are queued, so they never interleave. SQLite has a single writer per file; use `immediate` for write transactions to fail fast on contention.
+
+### Typed exceptions
+
+All extend `SqlEngineException`:
+
+| Exception | When |
+|---|---|
+| `SqlConstraintException` (`kind`: unique, primaryKey, notNull, foreignKey, check) | constraint violation |
+| `SqlBusyException` | `SQLITE_BUSY`/`LOCKED` after `busyTimeout` |
+| `SqlDatabaseClosedException` | used before `open()` / after `close()` |
+| `SqlMigrationException` | failed migration, missing migration, **downgrade attempt** |
+
+### Streaming and live queries
+
+```dart
+await for (final row in db.queryStream('SELECT * FROM events')) {…}   // cursor based, flat memory
+
+db.watch('SELECT * FROM todos ORDER BY id', tables: ['todos'])
+  .listen((rows) => setState(() => _rows = rows));                    // re-runs after each commit
+```
+
+`watch`/`tableChanges` observe writes made through the same connection.
+
+### Configuration & observability
+
+```dart
+final db = SqlEngineDatabase(
+  dbPath: path,
+  mode: JournalMode.wal,
+  foreignKeys: true,                                   // default ON in 2.1
+  busyTimeout: const Duration(seconds: 5),
+  pragmas: {'synchronous': 'NORMAL', 'cache_size': -20000, 'temp_store': 'MEMORY'},
+  onQuery: (e) => log(e.toString()),                   // sql, params, duration, rows, error
+  onSlowQuery: (e) => report(e), slowQueryThreshold: const Duration(milliseconds: 100),
+);
+```
+
+### Operations
+
+`integrityCheck()`, `foreignKeyCheck()`, `vacuum()`, `analyze()`, `optimize()`,
+`backupTo(path)` (`VACUUM INTO`), `validateSchema()` (reports drift between the live DB and your annotations),
+`SqlEngineDatabase.deleteDatabase(path)`, `close()` (idempotent), `isOpen`.
+
+### Multiple isolates, encryption, web
+
+* **Isolates:** a SQLite handle cannot cross isolates. Open one `SqlEngineDatabase` per isolate on the same file with `JournalMode.wal` and a `busyTimeout`; readers do not block the writer (measured in `test/stress_test.dart`).
+* **Encryption:** not built in and not tested in this release. SQLCipher needs a SQLCipher-linked `sqlite3` library and `PRAGMA key` as the very first statement on the connection, which `SqlEngineDatabase.open()` does not currently allow (it applies its own pragmas first). An open hook is on the roadmap.
+* **Web:** needs `sqlite3.wasm` served next to your app; data lives in IndexedDB. `deleteDatabase`, `backupTo` and `validateSchema` are not supported on web, and WAL is not expected to work with the IndexedDB file system. The web runtime path was compiled and its pure-Dart parts tested on Chrome, but the wasm/IndexedDB path itself was not exercised in this release.
+
+### Upgrading from 2.0.x
+
+| Change | Action |
+|---|---|
+| Foreign keys are now **enforced by default** | Pass `foreignKeys: false` to keep the old behaviour. |
+| Soft delete stores epoch milliseconds (was the text `CURRENT_TIMESTAMP`, which read back as 1970) | Old rows still load correctly; nothing to do. |
+| `close()` returns `Future<void>`; using a closed/unopened DB throws `SqlDatabaseClosedException` (was `StateError`) | `await db.close()`; catch the new type. |
+| Generated SQL quotes identifiers; reserved words work as table/column names | Re-run `build_runner`. |
+| `deleteXWhere(field, …)` rejects unknown column names | Pass a real column name. |
+| Needs `analyzer ^13`, `source_gen ^4`, `build ^4` (Dart ≥ 3.7.2) | `flutter pub upgrade`. |
+
+---
+
 ## Migrations
 
 Add a new `@SqlSchema(version: N+1, …)` block to your model, bump the `@SqlTable(version: N+1)`, run the generator again.
@@ -274,8 +393,11 @@ The tool emits idempotent `ALTER TABLE` statements (rename, add, etc.) and store
 When you open the database with a higher version value, the engine:
 
 1. Reads `PRAGMA user_version`
-2. Runs all missing migrations in order
-3. Updates `user_version` to the target
+2. Refuses to open a database written by a *newer* schema (`SqlMigrationException`)
+3. Runs all missing migrations (every table's migration for each version) in one transaction
+4. Updates `user_version` to the target and records the step in `_migrations`
+
+`await db.rollbackToVersion(n)` runs the `down` scripts (reverse order) atomically and marks the steps in `_migrations.rolled_back_at`.
 
 ---
 
@@ -283,14 +405,7 @@ When you open the database with a higher version value, the engine:
 
 - FTS5 virtual tables (`CREATE VIRTUAL TABLE … USING fts5`)
 - WAL vs DELETE journal modes (`JournalMode.wal`)
-- Transactions:
-
-```dart
-await db.transaction(() async {
-  await db.runSql('INSERT …');
-  await db.runSql('UPDATE …');
-});
-```
+- Transactions (see *What's new in 2.1*)
 
 - Row ↔ JSON helpers (see `example/`)
 
@@ -308,10 +423,9 @@ We welcome issues and PRs!
 
 Planned features:
 - CLI schema diff viewer
-- Code‑first migrations
-- Migration rollback helper
-
-See `CONTRIBUTING.md` for details.
+- Code‑first migrations (auto-generated `down` scripts)
+- Built-in connection pool / background isolate
+- CHECK constraints, composite keys, JSON/enum/BigInt column types
 
 ---
 

@@ -12,6 +12,7 @@ class SqlSchema {
   /// Optional list of seed data maps
   final List<Map<String, dynamic>> seedData;
 
+  /// Creates a schema description for one [version].
   const SqlSchema({
     required this.version,
     required this.columns,

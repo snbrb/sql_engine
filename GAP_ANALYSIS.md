@@ -10,15 +10,18 @@ Status column: ✅ implemented in 2.1.0, 📝 documented only, ⏭ roadmap.
 | B1 | C | `transaction()` is unusable: every `runSql` write issues its own `BEGIN`, which fails with "cannot start a transaction within a transaction". | ✅ |
 | B2 | C | Soft delete writes `CURRENT_TIMESTAMP` (text) into an epoch-millis column; reading back with `includeDeleted` yields 1970-01-01. | ✅ |
 | B3 | C | Generated `deleteXWhere(field, value)` interpolates `field` into SQL (injection). `createFTSTable` interpolates names/options. | ✅ |
-| B4 | I | Generated `toRow()` maps `false` to `null`; `fromRow` maps NULL bool to `false`/crashes on null PK (`row['id'] as int`). | ✅ |
+| B4 | I | Generated `toRow()` maps `false` to `null` for nullable bools; `fromRow` maps NULL bool to `false`. | ✅ |
 | B5 | I | `runSql` detects reads with `startsWith('SELECT')`: `WITH`, `PRAGMA`, `INSERT … RETURNING` return the wrong shape. | ✅ |
 | B6 | I | `journal_mode` is only applied on first creation; never re-applied on later opens. `_migrations` table only created on a fresh DB, so upgraded legacy DBs have no table to insert into. | ✅ |
 | B7 | I | No downgrade protection: opening a DB with `user_version` > `version` silently proceeds. | ✅ |
 | B8 | I | `close()` throws `NullPatternError` if never opened; DB handle is kept after close; use after close gives obscure errors. | ✅ |
-| B9 | I | `toBytes()` casts nullable PK `as int` (crash for new rows); `fromBytes` uses `input.buffer.asByteData()` ignoring `offsetInBytes` (wrong data for typed-data views). | ✅ |
+| B9 | I | `fromBytes` uses `input.buffer.asByteData()` ignoring `offsetInBytes` (wrong data for typed-data views). `toBytes()` casts `this.id as int` when the column is declared `nullable: false` but the Dart field is nullable (crash for unsaved rows). | offset ✅, nullable-PK cast ⏭ |
 | B10 | I | `rollbackToVersion` does not delete/mark `_migrations` rows and runs outside `open()` safety. | ✅ |
 | B11 | N | `print` logging only; no timing, no hook. | ✅ |
-| B12 | N | Web driver reloads the wasm module on each `open()`; IndexedDB file path hard-coded. | 📝 |
+| B12 | N | Web driver reloads the wasm module on each `open()`; IndexedDB file path hard-coded; `isNewDatabase` always true on web (re-create tables on 2nd open). | fresh-detection ✅ (untested on web), rest 📝 |
+| B13 | C | Only the first migration with a given version ran when several tables changed at the same version. | ✅ |
+| B14 | N | `sqlite3_web` is a dependency but is not imported anywhere in `lib/`. | 📝 kept |
+| B15 | I | `queryStream` built on `async*` buffered the entire result (synchronous producer never yields) — found by measurement. | ✅ |
 
 ## Gaps by area
 
@@ -77,6 +80,7 @@ Status column: ✅ implemented in 2.1.0, 📝 documented only, ⏭ roadmap.
 |---|---|---|
 | I | `foreign_keys` enforcement | ✅ default **on** (see CHANGELOG) |
 | N | CHECK constraints, composite PK, BigInt/JSON/enum column types | ⏭ |
+| N | SQLCipher open hook (`PRAGMA key` must be the first statement) | ⏭ |
 | 📝 | `SqlType` currently: integer, text, real, boolean, date, blob | |
 
 ### Operations

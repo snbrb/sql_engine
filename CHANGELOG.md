@@ -1,3 +1,55 @@
+## [2.1.0] – 2026-12-20
+
+### Added
+- **Typed query builder**: `Where` (eq/ne/lt/gt/like/between/isNull/inList/notIn/and/or/not, `&` `|` `~`), `OrderBy`, `query`, `count`, `exists`, `aggregate` (sum/avg/min/max/total), `limit`/`offset`, `groupBy`, `distinct`; keyset pagination. `inList` of any size (JSON-bound above 500 values).
+- **Batch/bulk writes**: `insertRow` (+`ConflictAlgorithm`), `insertAll`, `upsertAll`, `updateWhere`, `deleteWhere`, `truncate`, `purgeDeleted`.
+- **Transactions**: working `transaction()`, nested transactions via savepoints, `TransactionMode` (deferred/immediate/exclusive), serialized top-level transactions, `isInTransaction`.
+- **Typed exceptions**: `SqlConstraintException` (+`SqlConstraintKind`), `SqlBusyException`, `SqlDatabaseClosedException`, `SqlMigrationException` (all extend `SqlEngineException`).
+- **Streaming & reactive**: `queryStream` (cursor-based, backpressure aware), `tableChanges`, `watch`.
+- **Configuration**: `foreignKeys`, `busyTimeout`, `pragmas`, `onQuery`, `onSlowQuery`, `slowQueryThreshold`; forwarded by generated `$AppDatabase`.
+- **Operations**: `integrityCheck`, `foreignKeyCheck`, `vacuum`, `analyze`, `optimize`, `backupTo`, `validateSchema`, `executeScript`, `deleteDatabase`, `isOpen`.
+- Generated models: `find<Model>sBy`, `count<Model>s`, `insertAll<Model>s`, `<Model>Table.columnNames` / `tableNameConst`, `SqlCodec` value converters, `CrudHelpers.findBy/count/insertAll`.
+- Downgrade protection: opening a database whose `user_version` is newer than the app throws `SqlMigrationException`.
+- New tests (173 total, was 65): runtime, transactions, migrations (every upgrade path, partial failure, downgrade), codegen, stress (1M rows) and a reserved-word model.
+
+### Changed
+- **Foreign keys are enforced by default** (`foreignKeys: true`). Pass `foreignKeys: false` to restore the old behaviour.
+- `close()` now returns `Future<void>` and is idempotent; use before `open()`/after `close()` throws `SqlDatabaseClosedException` (was `StateError`/`NullPatternError`).
+- `runSql` decides row-returning vs. write by the prepared statement, not by the first word, so `WITH`, `PRAGMA` and `… RETURNING` return rows. `INSERT OR IGNORE` that ignores now returns `0`.
+- `journal_mode` and the other pragmas are applied on every open, not just creation.
+- Creation of a new database is atomic; a failing table creation leaves no half-built file.
+- Generated SQL quotes table/column/index identifiers (reserved words such as `group`/`order` are now valid names). `insert<Model>` returns the new row id.
+- `createFTSTable` validates/quotes its identifiers and options.
+- Migration generator output unchanged in behaviour; description of applied steps in `_migrations` lists every table migrated at that version.
+
+### Fixed
+- **`transaction()` was unusable**: every write started its own `BEGIN` and failed with "cannot start a transaction within a transaction".
+- **Soft delete wrote the text `CURRENT_TIMESTAMP`** into an epoch-millisecond column, which read back as 1970-01-01. Now stores epoch milliseconds (legacy text values are still read correctly).
+- **SQL injection** through the `field` argument of generated `delete<Model>Where` / `Table.deleteWhere` (now checked against the column list and quoted) and through `createFTSTable` arguments.
+- `toRow()` converted `false` to `NULL` for nullable booleans; `fromRow` mapped `NULL` to `false`.
+- **Only the first migration of a version ran** when several tables changed in the same version; all of them run now (and roll back in reverse).
+- Upgrading a database that lacks the `_migrations` table (legacy files) crashed; the table is created on demand.
+- `rollbackToVersion` did not record anything and could leave a half-applied rollback; it is now atomic and marks `_migrations.rolled_back_at`.
+- `<Model>CrudHelpers.restoreById` assumed the primary key was named `id`.
+- `fromBytes` read wrong data for `Uint8List` views with a non-zero offset.
+- Web: "fresh database" is now detected from the schema instead of always assuming a fresh database, so re-opening should no longer re-run table creation (not exercised on web in this release).
+- `queryStream` backpressure (verified: 1M rows streamed with +3 MB RSS vs +328 MB loading all).
+- Example app: replaced the stale Flutter "counter" widget test that never passed.
+
+### Dependency updates
+| Package | Old | New |
+|---|---|---|
+| analyzer | ^7.4.4 | ^13.0.0 |
+| build | ^2.4.0 | ^4.0.7 |
+| source_gen | ^2.0.0 | ^4.2.4 |
+| sqlite3 | ^3.2.0 | ^3.5.2 |
+| sqlite3_web | ^0.6.0 | ^0.9.7 |
+| meta | ^1.16.0 | ^1.18.0 |
+| build_runner (dev) | ^2.4.15 | ^2.15.1 |
+| flutter_lints (dev) | ^5.0.0 | ^6.0.0 |
+
+SDK constraint unchanged (`>=3.7.2 <4.0.0`). `analyzer` 14 / `build` 5 / `sqlite3` 3.9 were not adopted: they do not resolve against the current Flutter SDK pins / `sqlite3_web`.
+
 ## [2.0.7] – 2026-03-28
 ### Updated
 

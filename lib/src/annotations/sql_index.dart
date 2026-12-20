@@ -1,4 +1,8 @@
-/// define index on table
+/// Declares a (non-unique) index on the annotated table.
+///
+/// ```dart
+/// @SqlIndex(name: 'idx_user_name', columns: ['name'])
+/// ```
 class SqlIndex {
   /// name for index
   final String name;
