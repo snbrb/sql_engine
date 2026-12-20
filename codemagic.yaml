@@ -1,0 +1,59 @@
+workflows:
+  test:
+    name: Analyze & test
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      flutter: stable
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: main
+          include: true
+        - pattern: release/*
+          include: true
+    scripts:
+      - name: Get dependencies
+        script: flutter pub get
+      - name: Check formatting
+        script: dart format --set-exit-if-changed .
+      - name: Analyze
+        script: dart analyze --fatal-infos
+      - name: Unit tests with coverage
+        script: flutter test --coverage
+      - name: Example app tests
+        script: |
+          cd example
+          flutter pub get
+          flutter test
+      - name: Publish dry run
+        script: dart pub publish --dry-run
+    artifacts:
+      - coverage/lcov.info
+
+  # Manual only: start it from the Codemagic UI after setting up pub.dev
+  # credentials in an encrypted variable group named "pub_credentials"
+  # (variable PUB_CREDENTIALS = contents of your pub-credentials.json).
+  publish:
+    name: Publish to pub.dev (manual)
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    environment:
+      flutter: stable
+      groups:
+        - pub_credentials
+    scripts:
+      - name: Get dependencies
+        script: flutter pub get
+      - name: Analyze & test
+        script: |
+          dart analyze --fatal-infos
+          flutter test
+      - name: Write pub credentials
+        script: |
+          mkdir -p "$HOME/Library/Application Support/dart"
+          echo "$PUB_CREDENTIALS" > "$HOME/Library/Application Support/dart/pub-credentials.json"
+      - name: Publish
+        script: dart pub publish --force

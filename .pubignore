@@ -38,3 +38,4 @@ GAP_ANALYSIS.md
 coverage/
 dart_test.yaml
 test/stress_test.dart
+codemagic.yaml
