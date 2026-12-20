@@ -704,10 +704,11 @@ class SqlEngineDatabase {
   ]) async* {
     final CommonDatabase db = _requireOpen();
     final Stopwatch sw = Stopwatch()..start();
-    final CommonPreparedStatement stmt = db.prepare(sql);
+    CommonPreparedStatement? stmt;
     int n = 0;
     Object? failure;
     try {
+      stmt = db.prepare(sql);
       final IteratingCursor cursor = stmt.selectCursor(parameters);
       while (cursor.moveNext()) {
         n++;
@@ -717,7 +718,7 @@ class SqlEngineDatabase {
       failure = e;
       throw SqlEngineException.wrap('Error executing query: $sql', e);
     } finally {
-      stmt.close();
+      stmt?.close();
       _emit(sql, parameters, sw, rowCount: n, error: failure);
     }
   }
