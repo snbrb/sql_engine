@@ -30,7 +30,12 @@ workflows:
           flutter analyze --no-fatal-infos
           flutter test
       - name: Publish dry run
-        script: dart pub publish --dry-run
+        script: |
+          # earlier steps (pub get in example/) may rewrite tracked lock files,
+          # which makes pub warn about a dirty git state
+          git status --short
+          git checkout -- example/pubspec.lock || true
+          dart pub publish --dry-run
     artifacts:
       - coverage/lcov.info
 
