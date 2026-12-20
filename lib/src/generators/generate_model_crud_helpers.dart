@@ -41,11 +41,11 @@ String generateModelCrudHelpers({
   ].join(',\n      ');
 
   methodBuffer.writeln('''
-  static Future<void> insert(SqlEngineDatabase db, {
+  static Future<int> insert(SqlEngineDatabase db, {
     $namedRequired${nullableCols.isNotEmpty ? ',' : ''}
     ${namedOptional.isNotEmpty ? namedOptional : ''}
   }) async {
-    await db.insert$className($className(
+    return db.insert$className($className(
       $argList
     ));
   }
@@ -94,11 +94,29 @@ String generateModelCrudHelpers({
   }
   
   static Future<void> restoreById(SqlEngineDatabase db, dynamic id) async {
-    await db.runSql(
-      'UPDATE $tableName SET deleted_at = NULL WHERE id = ?',
-      positionalParams: <Object?>[id],
-    );
+    await db.restore${className}ById(id);
   }
+
+  static Future<List<$className>> findBy(
+    SqlEngineDatabase db, {
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) => db.find${className}sBy(
+    where: where,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+    includeDeleted: includeDeleted,
+  );
+
+  static Future<int> count(SqlEngineDatabase db, {Where? where, bool includeDeleted = false}) =>
+      db.count${className}s(where: where, includeDeleted: includeDeleted);
+
+  static Future<int> insertAll(SqlEngineDatabase db, List<$className> entities) =>
+      db.insertAll${className}s(entities);
 
 
   static Future<void> flush(SqlEngineDatabase db) async {

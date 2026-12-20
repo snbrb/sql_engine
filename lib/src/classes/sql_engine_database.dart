@@ -261,24 +261,33 @@ class SqlEngineDatabase {
     }
   }
 
+  /// All migrations declared for [v] (one per table that changed at that
+  /// version), in registration order.
+  List<SqlEngineMigration> _migrationsFor(int v, String missingMessage) {
+    final List<SqlEngineMigration> step =
+        migrations.where((SqlEngineMigration m) => m.version == v).toList();
+    if (step.isEmpty) {
+      throw SqlMigrationException(missingMessage);
+    }
+    return step;
+  }
+
   void _applyMigrations(CommonDatabase db, int fromVersion, int toVersion) {
     db.execute('BEGIN IMMEDIATE');
     try {
       for (int v = fromVersion + 1; v <= toVersion; v++) {
-        final SqlEngineMigration migration = migrations.firstWhere(
-          (SqlEngineMigration m) => m.version == v,
-          orElse:
-              () =>
-                  throw SqlMigrationException(
-                    'Missing migration for version $v',
-                  ),
+        final List<SqlEngineMigration> step = _migrationsFor(
+          v,
+          'Missing migration for version $v',
         );
-        db.execute(migration.up);
+        for (final SqlEngineMigration migration in step) {
+          db.execute(migration.up);
+        }
         db.execute(
           'INSERT OR REPLACE INTO _migrations (version, description, applied_at, rolled_back_at) VALUES (?, ?, ?, NULL);',
           <Object?>[
-            migration.version,
-            migration.description,
+            v,
+            step.map((SqlEngineMigration m) => m.description).join('; '),
             DateTime.now().millisecondsSinceEpoch,
           ],
         );
@@ -316,15 +325,13 @@ class SqlEngineDatabase {
     db.execute('BEGIN IMMEDIATE');
     try {
       for (int v = currentVersion; v > targetVersion; v--) {
-        final SqlEngineMigration migration = migrations.firstWhere(
-          (SqlEngineMigration m) => m.version == v,
-          orElse:
-              () =>
-                  throw SqlMigrationException(
-                    'No rollback migration found for version $v',
-                  ),
+        final List<SqlEngineMigration> step = _migrationsFor(
+          v,
+          'No rollback migration found for version $v',
         );
-        db.execute(migration.down);
+        for (final SqlEngineMigration migration in step.reversed) {
+          db.execute(migration.down);
+        }
         db.execute(
           'UPDATE _migrations SET rolled_back_at = ? WHERE version = ?',
           <Object?>[DateTime.now().millisecondsSinceEpoch, v],

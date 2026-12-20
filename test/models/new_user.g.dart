@@ -14,18 +14,34 @@ part of 'new_user.dart';
 class NewUserTable extends SqlEngineTable {
   const NewUserTable() : super(tableName: 'Users');
 
+  /// The SQL table name.
+  static const String tableNameConst = 'Users';
+
+  /// Every column of the latest schema (used to validate dynamic column names).
+  static const List<String> columnNames = [
+    'uid',
+    'displayName',
+    'profilePhotoUrl',
+    'locationLat',
+    'locationLng',
+    'voipToken',
+    'platform',
+    'firebaseToken',
+    'lastUpdated',
+  ];
+
   @override
   Map<int, String> get createTableHistory => {
-    1: r"""CREATE TABLE Users (
-  uid text PRIMARY KEY NOT NULL,
-  displayName text NOT NULL,
-  profilePhotoUrl text,
-  locationLat real,
-  locationLng real,
-  voipToken text,
-  platform text,
-  firebaseToken text,
-  lastUpdated integer
+    1: r"""CREATE TABLE "Users" (
+  "uid" text PRIMARY KEY NOT NULL,
+  "displayName" text NOT NULL,
+  "profilePhotoUrl" text,
+  "locationLat" real,
+  "locationLng" real,
+  "voipToken" text,
+  "platform" text,
+  "firebaseToken" text,
+  "lastUpdated" integer
 );
 """,
   };
@@ -37,16 +53,16 @@ class NewUserTable extends SqlEngineTable {
   List<String> get createIndexes => [];
 
   @override
-  String get createTable => r"""CREATE TABLE Users (
-  uid text PRIMARY KEY NOT NULL,
-  displayName text NOT NULL,
-  profilePhotoUrl text,
-  locationLat real,
-  locationLng real,
-  voipToken text,
-  platform text,
-  firebaseToken text,
-  lastUpdated integer
+  String get createTable => r"""CREATE TABLE "Users" (
+  "uid" text PRIMARY KEY NOT NULL,
+  "displayName" text NOT NULL,
+  "profilePhotoUrl" text,
+  "locationLat" real,
+  "locationLng" real,
+  "voipToken" text,
+  "platform" text,
+  "firebaseToken" text,
+  "lastUpdated" integer
 );
 """;
 
@@ -58,27 +74,13 @@ extension NewUserMapper on NewUser {
     return NewUser(
       uid: row['uid'] as String,
       displayName: row['displayName'] as String,
-      profilePhotoUrl:
-          row.containsKey('profilePhotoUrl')
-              ? row['profilePhotoUrl'] as String?
-              : null,
-      locationLat:
-          row.containsKey('locationLat') && row['locationLat'] != null
-              ? (row['locationLat'] as num).toDouble()
-              : null,
-      locationLng:
-          row.containsKey('locationLng') && row['locationLng'] != null
-              ? (row['locationLng'] as num).toDouble()
-              : null,
-      voipToken:
-          row.containsKey('voipToken') ? row['voipToken'] as String? : null,
-      platform: row.containsKey('platform') ? row['platform'] as String? : null,
-      firebaseToken:
-          row.containsKey('firebaseToken')
-              ? row['firebaseToken'] as String?
-              : null,
-      lastUpdated:
-          row.containsKey('lastUpdated') ? row['lastUpdated'] as int? : null,
+      profilePhotoUrl: row['profilePhotoUrl'] as String?,
+      locationLat: (row['locationLat'] as num?)?.toDouble(),
+      locationLng: (row['locationLng'] as num?)?.toDouble(),
+      voipToken: row['voipToken'] as String?,
+      platform: row['platform'] as String?,
+      firebaseToken: row['firebaseToken'] as String?,
+      lastUpdated: row['lastUpdated'] as int?,
     );
   }
 
@@ -99,9 +101,10 @@ extension NewUserMapper on NewUser {
 
 extension NewUserCrud on SqlEngineDatabase {
   // INSERT ------------------------------------------------------------------
-  Future<void> insertNewUser(NewUser entity) async {
-    await runSql(
-      'INSERT INTO Users (uid, displayName, profilePhotoUrl, locationLat, locationLng, voipToken, platform, firebaseToken, lastUpdated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  /// Inserts [entity] and returns the new row id.
+  Future<int> insertNewUser(NewUser entity) async {
+    return runSql<int>(
+      'INSERT INTO "Users" ("uid", "displayName", "profilePhotoUrl", "locationLat", "locationLng", "voipToken", "platform", "firebaseToken", "lastUpdated") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       positionalParams: <dynamic>[
         entity.uid,
         entity.displayName,
@@ -116,30 +119,43 @@ extension NewUserCrud on SqlEngineDatabase {
     );
   }
 
+  /// Inserts [entities] in one transaction; returns the number inserted.
+  Future<int> insertAllNewUsers(List<NewUser> entities) => insertAll(
+    NewUserTable.tableNameConst,
+    entities.map((e) => e.toRow()).toList(),
+  );
+
   // DELETE ------------------------------------------------------------------
+  /// Deletes the row with primary key [id].
   Future<int> deleteNewUserById(dynamic id) async => runSql<int>(
-    'DELETE FROM Users WHERE uid = ?',
+    'DELETE FROM "Users" WHERE "uid" = ?',
     positionalParams: <dynamic>[id],
   );
 
-  Future<int> deleteNewUserWhere(String field, dynamic value) async =>
-      runSql<int>(
-        'DELETE FROM Users WHERE $field = ?',
-        positionalParams: <dynamic>[value],
-      );
+  /// Hard-deletes rows where [field] equals [value]. [field] must be a column
+  /// of this table (checked against an allow-list, then quoted).
+  Future<int> deleteNewUserWhere(String field, dynamic value) async {
+    if (!NewUserTable.columnNames.contains(field)) {
+      throw ArgumentError.value(field, 'field', 'Unknown column of Users');
+    }
+    return runSql<int>(
+      'DELETE FROM "Users" WHERE ${quoteIdentifier(field)} = ?',
+      positionalParams: <dynamic>[value],
+    );
+  }
 
-  Future<int> flushNewUsers() async => runSql<int>('DELETE FROM Users');
+  Future<int> flushNewUsers() async => runSql<int>('DELETE FROM "Users"');
 
   // RESTORE ------------------------------------------------------------------
   Future<int> restoreNewUserById(dynamic id) async => runSql<int>(
-    'UPDATE Users SET deleted_at = NULL WHERE uid = ?',
+    'UPDATE "Users" SET "deleted_at" = NULL WHERE "uid" = ?',
     positionalParams: <dynamic>[id],
   );
 
   // UPDATE ------------------------------------------------------------------
   Future<void> updateNewUser(NewUser entity) async {
     await runSql(
-      'UPDATE Users SET displayName = ?, profilePhotoUrl = ?, locationLat = ?, locationLng = ?, voipToken = ?, platform = ?, firebaseToken = ?, lastUpdated = ? WHERE uid = ?',
+      'UPDATE "Users" SET "displayName" = ?, "profilePhotoUrl" = ?, "locationLat" = ?, "locationLng" = ?, "voipToken" = ?, "platform" = ?, "firebaseToken" = ?, "lastUpdated" = ? WHERE "uid" = ?',
       positionalParams: <dynamic>[
         entity.displayName,
         entity.profilePhotoUrl,
@@ -157,8 +173,8 @@ extension NewUserCrud on SqlEngineDatabase {
   // UPSERT ------------------------------------------------------------------
   Future<void> upsertNewUser(NewUser entity) async {
     await runSql(
-      'INSERT INTO Users (uid, displayName, profilePhotoUrl, locationLat, locationLng, voipToken, platform, firebaseToken, lastUpdated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
-      'ON CONFLICT(uid) DO UPDATE SET displayName = ?, profilePhotoUrl = ?, locationLat = ?, locationLng = ?, voipToken = ?, platform = ?, firebaseToken = ?, lastUpdated = ?',
+      'INSERT INTO "Users" ("uid", "displayName", "profilePhotoUrl", "locationLat", "locationLng", "voipToken", "platform", "firebaseToken", "lastUpdated") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      'ON CONFLICT("uid") DO UPDATE SET "displayName" = ?, "profilePhotoUrl" = ?, "locationLat" = ?, "locationLng" = ?, "voipToken" = ?, "platform" = ?, "firebaseToken" = ?, "lastUpdated" = ?',
       positionalParams: <dynamic>[
         entity.uid,
         entity.displayName,
@@ -183,7 +199,7 @@ extension NewUserCrud on SqlEngineDatabase {
 
   // SELECT ------------------------------------------------------------------
   Future<List<NewUser>> findAllNewUsers({bool includeDeleted = false}) async {
-    final String query = 'SELECT * FROM Users';
+    final String query = 'SELECT * FROM "Users"';
 
     return runSql<List<NewUser>>(
       query,
@@ -191,12 +207,15 @@ extension NewUserCrud on SqlEngineDatabase {
     );
   }
 
+  /// Runs `SELECT * … WHERE [condition]`. [condition] is raw SQL that must
+  /// only contain trusted text; pass values through [positionalParams].
+  /// Prefer [findNewUsersBy] for a typed, always-bound alternative.
   Future<List<NewUser>> findNewUsersWhere(
     String condition,
     List<dynamic> positionalParams, {
     bool includeDeleted = false,
   }) async {
-    final String query = 'SELECT * FROM Users WHERE $condition';
+    final String query = 'SELECT * FROM "Users" WHERE $condition';
 
     return runSql<List<NewUser>>(
       query,
@@ -204,10 +223,36 @@ extension NewUserCrud on SqlEngineDatabase {
       mapper: (rows) => rows.map(NewUserMapper.fromRow).toList(),
     );
   }
+
+  /// Typed query: filter with [Where], sort with [OrderBy], page with
+  /// [limit]/[offset].
+  Future<List<NewUser>> findNewUsersBy({
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) async {
+    final Where? scoped = where;
+    final rows = await query(
+      NewUserTable.tableNameConst,
+      where: scoped,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+    return rows.map(NewUserMapper.fromRow).toList();
+  }
+
+  /// Counts rows (excluding soft-deleted ones unless [includeDeleted]).
+  Future<int> countNewUsers({Where? where, bool includeDeleted = false}) {
+    final Where? scoped = where;
+    return count(NewUserTable.tableNameConst, where: scoped);
+  }
 }
 
 class NewUserCrudHelpers {
-  static Future<void> insert(
+  static Future<int> insert(
     SqlEngineDatabase db, {
     required String uid,
     required String displayName,
@@ -219,7 +264,7 @@ class NewUserCrudHelpers {
     String? firebaseToken,
     int? lastUpdated,
   }) async {
-    await db.insertNewUser(
+    return db.insertNewUser(
       NewUser(
         uid: uid,
         displayName: displayName,
@@ -325,11 +370,32 @@ class NewUserCrudHelpers {
   }
 
   static Future<void> restoreById(SqlEngineDatabase db, dynamic id) async {
-    await db.runSql(
-      'UPDATE Users SET deleted_at = NULL WHERE id = ?',
-      positionalParams: <Object?>[id],
-    );
+    await db.restoreNewUserById(id);
   }
+
+  static Future<List<NewUser>> findBy(
+    SqlEngineDatabase db, {
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) => db.findNewUsersBy(
+    where: where,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+    includeDeleted: includeDeleted,
+  );
+
+  static Future<int> count(
+    SqlEngineDatabase db, {
+    Where? where,
+    bool includeDeleted = false,
+  }) => db.countNewUsers(where: where, includeDeleted: includeDeleted);
+
+  static Future<int> insertAll(SqlEngineDatabase db, List<NewUser> entities) =>
+      db.insertAllNewUsers(entities);
 
   static Future<void> flush(SqlEngineDatabase db) async {
     await db.flushNewUsers();
@@ -427,7 +493,10 @@ extension NewUserBinary on NewUser {
 
   // ---- decode ------------------------------------------------------------
   static NewUser fromBytes(Uint8List input) {
-    final bv = input.buffer.asByteData();
+    final bv = input.buffer.asByteData(
+      input.offsetInBytes,
+      input.lengthInBytes,
+    );
     int _ofs = 0;
     int _next() => input[_ofs++]; // 1 byte shortcut
     int _readI32() {

@@ -5,7 +5,8 @@ String extractSqlCreateTableQuery(String tableName, SqlSchema schema) {
 
   for (final SqlColumn col in schema.columns) {
     final StringBuffer buffer =
-        StringBuffer()..write('${col.name} ${col.type.sqlName}');
+        StringBuffer()
+          ..write('${quoteIdentifier(col.name)} ${col.type.sqlName}');
 
     if (col.primaryKey) {
       buffer.write(' PRIMARY KEY');
@@ -23,14 +24,16 @@ String extractSqlCreateTableQuery(String tableName, SqlSchema schema) {
       buffer.write(' DEFAULT ${formatSqlDefault(col.defaultValue)}');
     }
     if (col.references != null && col.referenceColumn != null) {
-      buffer.write(' REFERENCES ${col.references}(${col.referenceColumn})');
+      buffer.write(
+        ' REFERENCES ${quoteIdentifier(col.references!)}(${quoteIdentifier(col.referenceColumn!)})',
+      );
     }
 
     columnDefs.add(buffer.toString());
   }
 
   return '''
-CREATE TABLE $tableName (
+CREATE TABLE ${quoteIdentifier(tableName)} (
   ${columnDefs.join(',\n  ')}
 );
 ''';

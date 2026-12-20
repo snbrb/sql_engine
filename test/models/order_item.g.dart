@@ -14,14 +14,26 @@ part of 'order_item.dart';
 class OrderItemTable extends SqlEngineTable {
   const OrderItemTable() : super(tableName: 'order_items');
 
+  /// The SQL table name.
+  static const String tableNameConst = 'order_items';
+
+  /// Every column of the latest schema (used to validate dynamic column names).
+  static const List<String> columnNames = [
+    'id',
+    'order_id',
+    'product_name',
+    'quantity',
+    'price',
+  ];
+
   @override
   Map<int, String> get createTableHistory => {
-    1: r"""CREATE TABLE order_items (
-  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-  order_id integer NOT NULL REFERENCES orders(id),
-  product_name text NOT NULL,
-  quantity integer NOT NULL,
-  price real NOT NULL
+    1: r"""CREATE TABLE "order_items" (
+  "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "order_id" integer NOT NULL REFERENCES "orders"("id"),
+  "product_name" text NOT NULL,
+  "quantity" integer NOT NULL,
+  "price" real NOT NULL
 );
 """,
   };
@@ -33,12 +45,12 @@ class OrderItemTable extends SqlEngineTable {
   List<String> get createIndexes => [];
 
   @override
-  String get createTable => r"""CREATE TABLE order_items (
-  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-  order_id integer NOT NULL REFERENCES orders(id),
-  product_name text NOT NULL,
-  quantity integer NOT NULL,
-  price real NOT NULL
+  String get createTable => r"""CREATE TABLE "order_items" (
+  "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "order_id" integer NOT NULL REFERENCES "orders"("id"),
+  "product_name" text NOT NULL,
+  "quantity" integer NOT NULL,
+  "price" real NOT NULL
 );
 """;
 
@@ -69,9 +81,10 @@ extension OrderItemMapper on OrderItem {
 
 extension OrderItemCrud on SqlEngineDatabase {
   // INSERT ------------------------------------------------------------------
-  Future<void> insertOrderItem(OrderItem entity) async {
-    await runSql(
-      'INSERT INTO order_items (id, order_id, product_name, quantity, price) VALUES (?, ?, ?, ?, ?)',
+  /// Inserts [entity] and returns the new row id.
+  Future<int> insertOrderItem(OrderItem entity) async {
+    return runSql<int>(
+      'INSERT INTO "order_items" ("id", "order_id", "product_name", "quantity", "price") VALUES (?, ?, ?, ?, ?)',
       positionalParams: <dynamic>[
         entity.id,
         entity.orderId,
@@ -82,30 +95,48 @@ extension OrderItemCrud on SqlEngineDatabase {
     );
   }
 
+  /// Inserts [entities] in one transaction; returns the number inserted.
+  Future<int> insertAllOrderItems(List<OrderItem> entities) => insertAll(
+    OrderItemTable.tableNameConst,
+    entities.map((e) => e.toRow()).toList(),
+  );
+
   // DELETE ------------------------------------------------------------------
+  /// Deletes the row with primary key [id].
   Future<int> deleteOrderItemById(dynamic id) async => runSql<int>(
-    'DELETE FROM order_items WHERE id = ?',
+    'DELETE FROM "order_items" WHERE "id" = ?',
     positionalParams: <dynamic>[id],
   );
 
-  Future<int> deleteOrderItemWhere(String field, dynamic value) async =>
-      runSql<int>(
-        'DELETE FROM order_items WHERE $field = ?',
-        positionalParams: <dynamic>[value],
+  /// Hard-deletes rows where [field] equals [value]. [field] must be a column
+  /// of this table (checked against an allow-list, then quoted).
+  Future<int> deleteOrderItemWhere(String field, dynamic value) async {
+    if (!OrderItemTable.columnNames.contains(field)) {
+      throw ArgumentError.value(
+        field,
+        'field',
+        'Unknown column of order_items',
       );
+    }
+    return runSql<int>(
+      'DELETE FROM "order_items" WHERE ${quoteIdentifier(field)} = ?',
+      positionalParams: <dynamic>[value],
+    );
+  }
 
-  Future<int> flushOrderItems() async => runSql<int>('DELETE FROM order_items');
+  Future<int> flushOrderItems() async =>
+      runSql<int>('DELETE FROM "order_items"');
 
   // RESTORE ------------------------------------------------------------------
   Future<int> restoreOrderItemById(dynamic id) async => runSql<int>(
-    'UPDATE order_items SET deleted_at = NULL WHERE id = ?',
+    'UPDATE "order_items" SET "deleted_at" = NULL WHERE "id" = ?',
     positionalParams: <dynamic>[id],
   );
 
   // UPDATE ------------------------------------------------------------------
   Future<void> updateOrderItem(OrderItem entity) async {
     await runSql(
-      'UPDATE order_items SET order_id = ?, product_name = ?, quantity = ?, price = ? WHERE id = ?',
+      'UPDATE "order_items" SET "order_id" = ?, "product_name" = ?, "quantity" = ?, "price" = ? WHERE "id" = ?',
       positionalParams: <dynamic>[
         entity.orderId,
         entity.productName,
@@ -119,8 +150,8 @@ extension OrderItemCrud on SqlEngineDatabase {
   // UPSERT ------------------------------------------------------------------
   Future<void> upsertOrderItem(OrderItem entity) async {
     await runSql(
-      'INSERT INTO order_items (id, order_id, product_name, quantity, price) VALUES (?, ?, ?, ?, ?) '
-      'ON CONFLICT(id) DO UPDATE SET order_id = ?, product_name = ?, quantity = ?, price = ?',
+      'INSERT INTO "order_items" ("id", "order_id", "product_name", "quantity", "price") VALUES (?, ?, ?, ?, ?) '
+      'ON CONFLICT("id") DO UPDATE SET "order_id" = ?, "product_name" = ?, "quantity" = ?, "price" = ?',
       positionalParams: <dynamic>[
         entity.id,
         entity.orderId,
@@ -139,7 +170,7 @@ extension OrderItemCrud on SqlEngineDatabase {
   Future<List<OrderItem>> findAllOrderItems({
     bool includeDeleted = false,
   }) async {
-    final String query = 'SELECT * FROM order_items';
+    final String query = 'SELECT * FROM "order_items"';
 
     return runSql<List<OrderItem>>(
       query,
@@ -147,12 +178,15 @@ extension OrderItemCrud on SqlEngineDatabase {
     );
   }
 
+  /// Runs `SELECT * … WHERE [condition]`. [condition] is raw SQL that must
+  /// only contain trusted text; pass values through [positionalParams].
+  /// Prefer [findOrderItemsBy] for a typed, always-bound alternative.
   Future<List<OrderItem>> findOrderItemsWhere(
     String condition,
     List<dynamic> positionalParams, {
     bool includeDeleted = false,
   }) async {
-    final String query = 'SELECT * FROM order_items WHERE $condition';
+    final String query = 'SELECT * FROM "order_items" WHERE $condition';
 
     return runSql<List<OrderItem>>(
       query,
@@ -160,10 +194,36 @@ extension OrderItemCrud on SqlEngineDatabase {
       mapper: (rows) => rows.map(OrderItemMapper.fromRow).toList(),
     );
   }
+
+  /// Typed query: filter with [Where], sort with [OrderBy], page with
+  /// [limit]/[offset].
+  Future<List<OrderItem>> findOrderItemsBy({
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) async {
+    final Where? scoped = where;
+    final rows = await query(
+      OrderItemTable.tableNameConst,
+      where: scoped,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+    return rows.map(OrderItemMapper.fromRow).toList();
+  }
+
+  /// Counts rows (excluding soft-deleted ones unless [includeDeleted]).
+  Future<int> countOrderItems({Where? where, bool includeDeleted = false}) {
+    final Where? scoped = where;
+    return count(OrderItemTable.tableNameConst, where: scoped);
+  }
 }
 
 class OrderItemCrudHelpers {
-  static Future<void> insert(
+  static Future<int> insert(
     SqlEngineDatabase db, {
     required int id,
     required int orderId,
@@ -171,7 +231,7 @@ class OrderItemCrudHelpers {
     required int quantity,
     required double price,
   }) async {
-    await db.insertOrderItem(
+    return db.insertOrderItem(
       OrderItem(
         id: id,
         orderId: orderId,
@@ -257,11 +317,34 @@ class OrderItemCrudHelpers {
   }
 
   static Future<void> restoreById(SqlEngineDatabase db, dynamic id) async {
-    await db.runSql(
-      'UPDATE order_items SET deleted_at = NULL WHERE id = ?',
-      positionalParams: <Object?>[id],
-    );
+    await db.restoreOrderItemById(id);
   }
+
+  static Future<List<OrderItem>> findBy(
+    SqlEngineDatabase db, {
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) => db.findOrderItemsBy(
+    where: where,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+    includeDeleted: includeDeleted,
+  );
+
+  static Future<int> count(
+    SqlEngineDatabase db, {
+    Where? where,
+    bool includeDeleted = false,
+  }) => db.countOrderItems(where: where, includeDeleted: includeDeleted);
+
+  static Future<int> insertAll(
+    SqlEngineDatabase db,
+    List<OrderItem> entities,
+  ) => db.insertAllOrderItems(entities);
 
   static Future<void> flush(SqlEngineDatabase db) async {
     await db.flushOrderItems();
@@ -306,7 +389,10 @@ extension OrderItemBinary on OrderItem {
 
   // ---- decode ------------------------------------------------------------
   static OrderItem fromBytes(Uint8List input) {
-    final bv = input.buffer.asByteData();
+    final bv = input.buffer.asByteData(
+      input.offsetInBytes,
+      input.lengthInBytes,
+    );
     int _ofs = 0;
     int _next() => input[_ofs++]; // 1 byte shortcut
     int _readI32() {

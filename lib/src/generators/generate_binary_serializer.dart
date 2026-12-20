@@ -144,7 +144,7 @@ $enc
 
   // ---- decode ------------------------------------------------------------
   static $cls fromBytes(Uint8List input) {
-    final bv  = input.buffer.asByteData();
+    final bv  = input.buffer.asByteData(input.offsetInBytes, input.lengthInBytes);
     int _ofs  = 0;
     int _next() => input[_ofs++];          // 1 byte shortcut
     int _readI32()  { final v = bv.getInt32(_ofs, Endian.little); _ofs += 4; return v; }

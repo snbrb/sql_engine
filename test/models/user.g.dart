@@ -14,15 +14,28 @@ part of 'user.dart';
 class UserTable extends SqlEngineTable {
   const UserTable() : super(tableName: 'users');
 
+  /// The SQL table name.
+  static const String tableNameConst = 'users';
+
+  /// Every column of the latest schema (used to validate dynamic column names).
+  static const List<String> columnNames = [
+    'id',
+    'name',
+    'male',
+    'created_at',
+    'deleted_at',
+    'data',
+  ];
+
   @override
   Map<int, String> get createTableHistory => {
-    1: r"""CREATE TABLE users (
-  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-  name text NOT NULL,
-  male boolean,
-  created_at DATE,
-  deleted_at DATE,
-  data blob
+    1: r"""CREATE TABLE "users" (
+  "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "name" text NOT NULL,
+  "male" boolean,
+  "created_at" DATE,
+  "deleted_at" DATE,
+  "data" blob
 );
 """,
   };
@@ -35,17 +48,17 @@ class UserTable extends SqlEngineTable {
 
   @override
   List<String> get createIndexes => [
-    r"""CREATE INDEX idx_user_name ON users (name);""",
+    r"""CREATE INDEX "idx_user_name" ON "users" ("name");""",
   ];
 
   @override
-  String get createTable => r"""CREATE TABLE users (
-  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-  name text NOT NULL,
-  male boolean,
-  created_at DATE,
-  deleted_at DATE,
-  data blob
+  String get createTable => r"""CREATE TABLE "users" (
+  "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "name" text NOT NULL,
+  "male" boolean,
+  "created_at" DATE,
+  "deleted_at" DATE,
+  "data" blob
 );
 """;
 
@@ -57,23 +70,9 @@ extension UserMapper on User {
     return User(
       id: row['id'] as int,
       name: row['name'] as String,
-      male: row.containsKey('male') ? row['male'] == 1 : null,
-      createdAt:
-          row.containsKey('created_at') && row['created_at'] != null
-              ? DateTime.fromMillisecondsSinceEpoch(
-                row['created_at'] is int
-                    ? row['created_at'] as int
-                    : int.tryParse('${row['created_at']}') ?? 0,
-              )
-              : null,
-      deletedAt:
-          row.containsKey('deleted_at') && row['deleted_at'] != null
-              ? DateTime.fromMillisecondsSinceEpoch(
-                row['deleted_at'] is int
-                    ? row['deleted_at'] as int
-                    : int.tryParse('${row['deleted_at']}') ?? 0,
-              )
-              : null,
+      male: SqlCodec.toBool(row['male']),
+      createdAt: SqlCodec.toDate(row['created_at']),
+      deletedAt: SqlCodec.toDate(row['deleted_at']),
       data: row['data'] as List<int>?,
     );
   }
@@ -82,9 +81,9 @@ extension UserMapper on User {
     return {
       'id': id,
       'name': name,
-      'male': male == true ? 1 : null,
-      'created_at': createdAt?.millisecondsSinceEpoch,
-      'deleted_at': deletedAt?.millisecondsSinceEpoch,
+      'male': SqlCodec.fromBool(male),
+      'created_at': SqlCodec.fromDate(createdAt),
+      'deleted_at': SqlCodec.fromDate(deletedAt),
       'data': data,
     };
   }
@@ -92,48 +91,63 @@ extension UserMapper on User {
 
 extension UserCrud on SqlEngineDatabase {
   // INSERT ------------------------------------------------------------------
-  Future<void> insertUser(User entity) async {
-    await runSql(
-      'INSERT INTO users (id, name, male, created_at, deleted_at, data) VALUES (?, ?, ?, ?, ?, ?)',
+  /// Inserts [entity] and returns the new row id.
+  Future<int> insertUser(User entity) async {
+    return runSql<int>(
+      'INSERT INTO "users" ("id", "name", "male", "created_at", "deleted_at", "data") VALUES (?, ?, ?, ?, ?, ?)',
       positionalParams: <dynamic>[
         entity.id,
         entity.name,
-        entity.male,
-        entity.createdAt?.millisecondsSinceEpoch,
-        entity.deletedAt?.millisecondsSinceEpoch,
+        SqlCodec.fromBool(entity.male),
+        SqlCodec.fromDate(entity.createdAt),
+        SqlCodec.fromDate(entity.deletedAt),
         entity.data,
       ],
     );
   }
 
+  /// Inserts [entities] in one transaction; returns the number inserted.
+  Future<int> insertAllUsers(List<User> entities) => insertAll(
+    UserTable.tableNameConst,
+    entities.map((e) => e.toRow()).toList(),
+  );
+
   // DELETE ------------------------------------------------------------------
+  /// Soft-deletes the row with primary key [id].
   Future<int> deleteUserById(dynamic id) async => runSql<int>(
-    'UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?',
-    positionalParams: <dynamic>[id],
+    'UPDATE "users" SET "deleted_at" = ? WHERE "id" = ?',
+    positionalParams: <dynamic>[DateTime.now().millisecondsSinceEpoch, id],
   );
 
-  Future<int> deleteUserWhere(String field, dynamic value) async => runSql<int>(
-    'DELETE FROM users WHERE $field = ?',
-    positionalParams: <dynamic>[value],
-  );
+  /// Hard-deletes rows where [field] equals [value]. [field] must be a column
+  /// of this table (checked against an allow-list, then quoted).
+  Future<int> deleteUserWhere(String field, dynamic value) async {
+    if (!UserTable.columnNames.contains(field)) {
+      throw ArgumentError.value(field, 'field', 'Unknown column of users');
+    }
+    return runSql<int>(
+      'DELETE FROM "users" WHERE ${quoteIdentifier(field)} = ?',
+      positionalParams: <dynamic>[value],
+    );
+  }
 
-  Future<int> flushUsers() async => runSql<int>('DELETE FROM users');
+  Future<int> flushUsers() async => runSql<int>('DELETE FROM "users"');
 
   // RESTORE ------------------------------------------------------------------
   Future<int> restoreUserById(dynamic id) async => runSql<int>(
-    'UPDATE users SET deleted_at = NULL WHERE id = ?',
+    'UPDATE "users" SET "deleted_at" = NULL WHERE "id" = ?',
     positionalParams: <dynamic>[id],
   );
 
   // UPDATE ------------------------------------------------------------------
   Future<void> updateUser(User entity) async {
     await runSql(
-      'UPDATE users SET name = ?, male = ?, created_at = ?, deleted_at = ?, data = ? WHERE id = ?',
+      'UPDATE "users" SET "name" = ?, "male" = ?, "created_at" = ?, "deleted_at" = ?, "data" = ? WHERE "id" = ?',
       positionalParams: <dynamic>[
         entity.name,
-        entity.male,
-        entity.createdAt?.millisecondsSinceEpoch,
-        entity.deletedAt?.millisecondsSinceEpoch,
+        SqlCodec.fromBool(entity.male),
+        SqlCodec.fromDate(entity.createdAt),
+        SqlCodec.fromDate(entity.deletedAt),
         entity.data,
         entity.id,
       ],
@@ -143,19 +157,19 @@ extension UserCrud on SqlEngineDatabase {
   // UPSERT ------------------------------------------------------------------
   Future<void> upsertUser(User entity) async {
     await runSql(
-      'INSERT INTO users (id, name, male, created_at, deleted_at, data) VALUES (?, ?, ?, ?, ?, ?) '
-      'ON CONFLICT(id) DO UPDATE SET name = ?, male = ?, created_at = ?, deleted_at = ?, data = ?',
+      'INSERT INTO "users" ("id", "name", "male", "created_at", "deleted_at", "data") VALUES (?, ?, ?, ?, ?, ?) '
+      'ON CONFLICT("id") DO UPDATE SET "name" = ?, "male" = ?, "created_at" = ?, "deleted_at" = ?, "data" = ?',
       positionalParams: <dynamic>[
         entity.id,
         entity.name,
-        entity.male,
-        entity.createdAt?.millisecondsSinceEpoch,
-        entity.deletedAt?.millisecondsSinceEpoch,
+        SqlCodec.fromBool(entity.male),
+        SqlCodec.fromDate(entity.createdAt),
+        SqlCodec.fromDate(entity.deletedAt),
         entity.data,
         entity.name,
-        entity.male,
-        entity.createdAt?.millisecondsSinceEpoch,
-        entity.deletedAt?.millisecondsSinceEpoch,
+        SqlCodec.fromBool(entity.male),
+        SqlCodec.fromDate(entity.createdAt),
+        SqlCodec.fromDate(entity.deletedAt),
         entity.data,
       ],
     );
@@ -165,8 +179,8 @@ extension UserCrud on SqlEngineDatabase {
   Future<List<User>> findAllUsers({bool includeDeleted = false}) async {
     final String query =
         includeDeleted
-            ? 'SELECT * FROM users'
-            : 'SELECT * FROM users WHERE deleted_at IS NULL';
+            ? 'SELECT * FROM "users"'
+            : 'SELECT * FROM "users" WHERE "deleted_at" IS NULL';
 
     return runSql<List<User>>(
       query,
@@ -174,6 +188,9 @@ extension UserCrud on SqlEngineDatabase {
     );
   }
 
+  /// Runs `SELECT * … WHERE [condition]`. [condition] is raw SQL that must
+  /// only contain trusted text; pass values through [positionalParams].
+  /// Prefer [findUsersBy] for a typed, always-bound alternative.
   Future<List<User>> findUsersWhere(
     String condition,
     List<dynamic> positionalParams, {
@@ -181,8 +198,8 @@ extension UserCrud on SqlEngineDatabase {
   }) async {
     final String query =
         includeDeleted
-            ? 'SELECT * FROM users WHERE $condition'
-            : 'SELECT * FROM users WHERE ($condition) AND deleted_at IS NULL';
+            ? 'SELECT * FROM "users" WHERE $condition'
+            : 'SELECT * FROM "users" WHERE ($condition) AND "deleted_at" IS NULL';
 
     return runSql<List<User>>(
       query,
@@ -190,10 +207,46 @@ extension UserCrud on SqlEngineDatabase {
       mapper: (rows) => rows.map(UserMapper.fromRow).toList(),
     );
   }
+
+  /// Typed query: filter with [Where], sort with [OrderBy], page with
+  /// [limit]/[offset].
+  Future<List<User>> findUsersBy({
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) async {
+    final Where? scoped =
+        includeDeleted
+            ? where
+            : (where == null
+                ? Where.isNull('deleted_at')
+                : where & Where.isNull('deleted_at'));
+    final rows = await query(
+      UserTable.tableNameConst,
+      where: scoped,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+    return rows.map(UserMapper.fromRow).toList();
+  }
+
+  /// Counts rows (excluding soft-deleted ones unless [includeDeleted]).
+  Future<int> countUsers({Where? where, bool includeDeleted = false}) {
+    final Where? scoped =
+        includeDeleted
+            ? where
+            : (where == null
+                ? Where.isNull('deleted_at')
+                : where & Where.isNull('deleted_at'));
+    return count(UserTable.tableNameConst, where: scoped);
+  }
 }
 
 class UserCrudHelpers {
-  static Future<void> insert(
+  static Future<int> insert(
     SqlEngineDatabase db, {
     required int id,
     required String name,
@@ -202,7 +255,7 @@ class UserCrudHelpers {
     DateTime? deletedAt,
     List<int>? data,
   }) async {
-    await db.insertUser(
+    return db.insertUser(
       User(
         id: id,
         name: name,
@@ -293,11 +346,32 @@ class UserCrudHelpers {
   }
 
   static Future<void> restoreById(SqlEngineDatabase db, dynamic id) async {
-    await db.runSql(
-      'UPDATE users SET deleted_at = NULL WHERE id = ?',
-      positionalParams: <Object?>[id],
-    );
+    await db.restoreUserById(id);
   }
+
+  static Future<List<User>> findBy(
+    SqlEngineDatabase db, {
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) => db.findUsersBy(
+    where: where,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+    includeDeleted: includeDeleted,
+  );
+
+  static Future<int> count(
+    SqlEngineDatabase db, {
+    Where? where,
+    bool includeDeleted = false,
+  }) => db.countUsers(where: where, includeDeleted: includeDeleted);
+
+  static Future<int> insertAll(SqlEngineDatabase db, List<User> entities) =>
+      db.insertAllUsers(entities);
 
   static Future<void> flush(SqlEngineDatabase db) async {
     await db.flushUsers();
@@ -365,7 +439,10 @@ extension UserBinary on User {
 
   // ---- decode ------------------------------------------------------------
   static User fromBytes(Uint8List input) {
-    final bv = input.buffer.asByteData();
+    final bv = input.buffer.asByteData(
+      input.offsetInBytes,
+      input.lengthInBytes,
+    );
     int _ofs = 0;
     int _next() => input[_ofs++]; // 1 byte shortcut
     int _readI32() {

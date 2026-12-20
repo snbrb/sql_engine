@@ -31,7 +31,7 @@ List<SqlEngineMigration> generateMigrations(
     for (final SqlColumn col in to.columns) {
       if (col.renamedFrom != null && oldCols.containsKey(col.renamedFrom)) {
         up.add(
-          'ALTER TABLE $tableName RENAME COLUMN ${col.renamedFrom} TO ${col.name};',
+          'ALTER TABLE ${quoteIdentifier(tableName)} RENAME COLUMN ${quoteIdentifier(col.renamedFrom!)} TO ${quoteIdentifier(col.name)};',
         );
         // NOTE: No easy down migration
       }
@@ -45,7 +45,7 @@ List<SqlEngineMigration> generateMigrations(
       if (!alreadyExists) {
         final StringBuffer sb = StringBuffer();
         sb.write(
-          'ALTER TABLE $tableName ADD COLUMN ${col.name} ${col.type.sqlName}',
+          'ALTER TABLE ${quoteIdentifier(tableName)} ADD COLUMN ${quoteIdentifier(col.name)} ${col.type.sqlName}',
         );
 
         if (!col.nullable) {

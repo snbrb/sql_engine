@@ -57,6 +57,12 @@ String generateSqlEngineTableClass({
 
 class ${originalClassName}Table extends SqlEngineTable {
   const ${originalClassName}Table() : super(tableName: '$tableName');
+
+  /// The SQL table name.
+  static const String tableNameConst = '$tableName';
+
+  /// Every column of the latest schema (used to validate dynamic column names).
+  static const List<String> columnNames = [${columns.map((SqlColumn c) => "'${c.name}'").join(', ')}];
   
     @override
   Map<int, String> get createTableHistory => {

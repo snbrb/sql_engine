@@ -14,17 +14,23 @@ part of 'user_mg.dart';
 class UserMgTable extends SqlEngineTable {
   const UserMgTable() : super(tableName: 'user_mg');
 
+  /// The SQL table name.
+  static const String tableNameConst = 'user_mg';
+
+  /// Every column of the latest schema (used to validate dynamic column names).
+  static const List<String> columnNames = ['id', 'full_name', 'email'];
+
   @override
   Map<int, String> get createTableHistory => {
-    1: r"""CREATE TABLE user_mg (
-  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-  name text NOT NULL
+    1: r"""CREATE TABLE "user_mg" (
+  "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "name" text NOT NULL
 );
 """,
-    2: r"""CREATE TABLE user_mg (
-  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-  full_name text NOT NULL,
-  email text
+    2: r"""CREATE TABLE "user_mg" (
+  "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "full_name" text NOT NULL,
+  "email" text
 );
 """,
   };
@@ -36,18 +42,18 @@ class UserMgTable extends SqlEngineTable {
   List<String> get createIndexes => [];
 
   @override
-  String get createTable => r"""CREATE TABLE user_mg (
-  id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-  full_name text NOT NULL,
-  email text
+  String get createTable => r"""CREATE TABLE "user_mg" (
+  "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+  "full_name" text NOT NULL,
+  "email" text
 );
 """;
 
   static List<SqlEngineMigration> get migrations => [
     const SqlEngineMigration(
       version: 2,
-      up: r"""ALTER TABLE user_mg RENAME COLUMN name TO full_name;
-ALTER TABLE user_mg ADD COLUMN email text;""",
+      up: r"""ALTER TABLE "user_mg" RENAME COLUMN "name" TO "full_name";
+ALTER TABLE "user_mg" ADD COLUMN "email" text;""",
       down: r"""-- Down migration for version 2 not implemented.""",
       description: 'Upgrade user_mg to version 2',
     ),
@@ -59,7 +65,7 @@ extension UserMgMapper on UserMg {
     return UserMg(
       id: row['id'] as int,
       fullName: row['full_name'] as String,
-      email: row.containsKey('email') ? row['email'] as String? : null,
+      email: row['email'] as String?,
     );
   }
 
@@ -70,37 +76,51 @@ extension UserMgMapper on UserMg {
 
 extension UserMgCrud on SqlEngineDatabase {
   // INSERT ------------------------------------------------------------------
-  Future<void> insertUserMg(UserMg entity) async {
-    await runSql(
-      'INSERT INTO user_mg (id, full_name, email) VALUES (?, ?, ?)',
+  /// Inserts [entity] and returns the new row id.
+  Future<int> insertUserMg(UserMg entity) async {
+    return runSql<int>(
+      'INSERT INTO "user_mg" ("id", "full_name", "email") VALUES (?, ?, ?)',
       positionalParams: <dynamic>[entity.id, entity.fullName, entity.email],
     );
   }
 
+  /// Inserts [entities] in one transaction; returns the number inserted.
+  Future<int> insertAllUserMgs(List<UserMg> entities) => insertAll(
+    UserMgTable.tableNameConst,
+    entities.map((e) => e.toRow()).toList(),
+  );
+
   // DELETE ------------------------------------------------------------------
+  /// Deletes the row with primary key [id].
   Future<int> deleteUserMgById(dynamic id) async => runSql<int>(
-    'DELETE FROM user_mg WHERE id = ?',
+    'DELETE FROM "user_mg" WHERE "id" = ?',
     positionalParams: <dynamic>[id],
   );
 
-  Future<int> deleteUserMgWhere(String field, dynamic value) async =>
-      runSql<int>(
-        'DELETE FROM user_mg WHERE $field = ?',
-        positionalParams: <dynamic>[value],
-      );
+  /// Hard-deletes rows where [field] equals [value]. [field] must be a column
+  /// of this table (checked against an allow-list, then quoted).
+  Future<int> deleteUserMgWhere(String field, dynamic value) async {
+    if (!UserMgTable.columnNames.contains(field)) {
+      throw ArgumentError.value(field, 'field', 'Unknown column of user_mg');
+    }
+    return runSql<int>(
+      'DELETE FROM "user_mg" WHERE ${quoteIdentifier(field)} = ?',
+      positionalParams: <dynamic>[value],
+    );
+  }
 
-  Future<int> flushUserMgs() async => runSql<int>('DELETE FROM user_mg');
+  Future<int> flushUserMgs() async => runSql<int>('DELETE FROM "user_mg"');
 
   // RESTORE ------------------------------------------------------------------
   Future<int> restoreUserMgById(dynamic id) async => runSql<int>(
-    'UPDATE user_mg SET deleted_at = NULL WHERE id = ?',
+    'UPDATE "user_mg" SET "deleted_at" = NULL WHERE "id" = ?',
     positionalParams: <dynamic>[id],
   );
 
   // UPDATE ------------------------------------------------------------------
   Future<void> updateUserMg(UserMg entity) async {
     await runSql(
-      'UPDATE user_mg SET full_name = ?, email = ? WHERE id = ?',
+      'UPDATE "user_mg" SET "full_name" = ?, "email" = ? WHERE "id" = ?',
       positionalParams: <dynamic>[entity.fullName, entity.email, entity.id],
     );
   }
@@ -108,8 +128,8 @@ extension UserMgCrud on SqlEngineDatabase {
   // UPSERT ------------------------------------------------------------------
   Future<void> upsertUserMg(UserMg entity) async {
     await runSql(
-      'INSERT INTO user_mg (id, full_name, email) VALUES (?, ?, ?) '
-      'ON CONFLICT(id) DO UPDATE SET full_name = ?, email = ?',
+      'INSERT INTO "user_mg" ("id", "full_name", "email") VALUES (?, ?, ?) '
+      'ON CONFLICT("id") DO UPDATE SET "full_name" = ?, "email" = ?',
       positionalParams: <dynamic>[
         entity.id,
         entity.fullName,
@@ -122,7 +142,7 @@ extension UserMgCrud on SqlEngineDatabase {
 
   // SELECT ------------------------------------------------------------------
   Future<List<UserMg>> findAllUserMgs({bool includeDeleted = false}) async {
-    final String query = 'SELECT * FROM user_mg';
+    final String query = 'SELECT * FROM "user_mg"';
 
     return runSql<List<UserMg>>(
       query,
@@ -130,12 +150,15 @@ extension UserMgCrud on SqlEngineDatabase {
     );
   }
 
+  /// Runs `SELECT * … WHERE [condition]`. [condition] is raw SQL that must
+  /// only contain trusted text; pass values through [positionalParams].
+  /// Prefer [findUserMgsBy] for a typed, always-bound alternative.
   Future<List<UserMg>> findUserMgsWhere(
     String condition,
     List<dynamic> positionalParams, {
     bool includeDeleted = false,
   }) async {
-    final String query = 'SELECT * FROM user_mg WHERE $condition';
+    final String query = 'SELECT * FROM "user_mg" WHERE $condition';
 
     return runSql<List<UserMg>>(
       query,
@@ -143,16 +166,42 @@ extension UserMgCrud on SqlEngineDatabase {
       mapper: (rows) => rows.map(UserMgMapper.fromRow).toList(),
     );
   }
+
+  /// Typed query: filter with [Where], sort with [OrderBy], page with
+  /// [limit]/[offset].
+  Future<List<UserMg>> findUserMgsBy({
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) async {
+    final Where? scoped = where;
+    final rows = await query(
+      UserMgTable.tableNameConst,
+      where: scoped,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+    return rows.map(UserMgMapper.fromRow).toList();
+  }
+
+  /// Counts rows (excluding soft-deleted ones unless [includeDeleted]).
+  Future<int> countUserMgs({Where? where, bool includeDeleted = false}) {
+    final Where? scoped = where;
+    return count(UserMgTable.tableNameConst, where: scoped);
+  }
 }
 
 class UserMgCrudHelpers {
-  static Future<void> insert(
+  static Future<int> insert(
     SqlEngineDatabase db, {
     required int id,
     required String fullName,
     String? email,
   }) async {
-    await db.insertUserMg(UserMg(id: id, fullName: fullName, email: email));
+    return db.insertUserMg(UserMg(id: id, fullName: fullName, email: email));
   }
 
   static Future<void> update(
@@ -210,11 +259,32 @@ class UserMgCrudHelpers {
   }
 
   static Future<void> restoreById(SqlEngineDatabase db, dynamic id) async {
-    await db.runSql(
-      'UPDATE user_mg SET deleted_at = NULL WHERE id = ?',
-      positionalParams: <Object?>[id],
-    );
+    await db.restoreUserMgById(id);
   }
+
+  static Future<List<UserMg>> findBy(
+    SqlEngineDatabase db, {
+    Where? where,
+    List<OrderBy>? orderBy,
+    int? limit,
+    int? offset,
+    bool includeDeleted = false,
+  }) => db.findUserMgsBy(
+    where: where,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+    includeDeleted: includeDeleted,
+  );
+
+  static Future<int> count(
+    SqlEngineDatabase db, {
+    Where? where,
+    bool includeDeleted = false,
+  }) => db.countUserMgs(where: where, includeDeleted: includeDeleted);
+
+  static Future<int> insertAll(SqlEngineDatabase db, List<UserMg> entities) =>
+      db.insertAllUserMgs(entities);
 
   static Future<void> flush(SqlEngineDatabase db) async {
     await db.flushUserMgs();
@@ -262,7 +332,10 @@ extension UserMgBinary on UserMg {
 
   // ---- decode ------------------------------------------------------------
   static UserMg fromBytes(Uint8List input) {
-    final bv = input.buffer.asByteData();
+    final bv = input.buffer.asByteData(
+      input.offsetInBytes,
+      input.lengthInBytes,
+    );
     int _ofs = 0;
     int _next() => input[_ofs++]; // 1 byte shortcut
     int _readI32() {

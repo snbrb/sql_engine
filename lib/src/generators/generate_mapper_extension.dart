@@ -11,67 +11,55 @@ String generateMapperExtension(String className, List<SqlColumn> columns) {
     final String dartType = StringUtils.inferDartType(col);
     final bool nullable = col.nullable;
 
-    /* ---------- FROM‑ROW section ---------- */
     if (dartType == 'bool') {
-      final String read =
-          nullable
-              ? "row.containsKey('$name') ? row['$name'] == 1 : null"
-              : "row['$name'] == 1";
-      fromBuffer.writeln('      $dartKey: $read,');
-      toBuffer.writeln(
-        "      '$name': ${nullable ? '$dartKey == true ? 1 : null' : '$dartKey == true ? 1 : 0'},",
+      fromBuffer.writeln(
+        nullable
+            ? "      $dartKey: SqlCodec.toBool(row['$name']),"
+            : "      $dartKey: SqlCodec.toBool(row['$name']) ?? false,",
       );
+      toBuffer.writeln("      '$name': SqlCodec.fromBool($dartKey),");
       continue;
     }
 
     if (col.type == SqlType.date) {
-      final String parseExpr =
-          "row['$name'] is int ? row['$name'] as int : int.tryParse('\${row['$name']}') ?? 0";
-      final String read =
-          nullable
-              ? "row.containsKey('$name') && row['$name'] != null "
-                  '? DateTime.fromMillisecondsSinceEpoch($parseExpr) '
-                  ': null'
-              : 'DateTime.fromMillisecondsSinceEpoch($parseExpr)';
-      final String write =
-          nullable
-              ? '$dartKey?.millisecondsSinceEpoch'
-              : '$dartKey.millisecondsSinceEpoch';
-      fromBuffer.writeln('      $dartKey: $read,');
-      toBuffer.writeln("      '$name': $write,");
+      fromBuffer.writeln(
+        nullable
+            ? "      $dartKey: SqlCodec.toDate(row['$name']),"
+            : "      $dartKey: SqlCodec.toDate(row['$name']) ?? DateTime.fromMillisecondsSinceEpoch(0),",
+      );
+      toBuffer.writeln("      '$name': SqlCodec.fromDate($dartKey),");
       continue;
     }
 
     if (dartType == 'double') {
-      final String read =
-          nullable
-              ? "row.containsKey('$name') && row['$name'] != null "
-                  "? (row['$name'] as num).toDouble() "
-                  ': null'
-              : "(row['$name'] as num).toDouble()";
-      fromBuffer.writeln('      $dartKey: $read,');
-      toBuffer.writeln("      '$name': $dartKey,"); // <- no trailing ?
-      continue;
-    }
-
-    if (dartType == 'List<int>') {
-      final String read =
-          nullable ? "row['$name'] as List<int>?" : "row['$name'] as List<int>";
-      fromBuffer.writeln('      $dartKey: $read,');
+      fromBuffer.writeln(
+        nullable
+            ? "      $dartKey: (row['$name'] as num?)?.toDouble(),"
+            : "      $dartKey: (row['$name'] as num).toDouble(),",
+      );
       toBuffer.writeln("      '$name': $dartKey,");
       continue;
     }
 
-    // fallback: int, String, etc.
-    final String read =
+    if (dartType == 'List<int>') {
+      fromBuffer.writeln(
         nullable
-            ? "row.containsKey('$name') ? row['$name'] as $dartType? : null"
-            : "row['$name'] as $dartType";
-    fromBuffer.writeln('      $dartKey: $read,');
+            ? "      $dartKey: row['$name'] as List<int>?,"
+            : "      $dartKey: row['$name'] as List<int>,",
+      );
+      toBuffer.writeln("      '$name': $dartKey,");
+      continue;
+    }
+
+    // fallback: int, String
+    fromBuffer.writeln(
+      nullable
+          ? "      $dartKey: row['$name'] as $dartType?,"
+          : "      $dartKey: row['$name'] as $dartType,",
+    );
     toBuffer.writeln("      '$name': $dartKey,");
   }
 
-  /* ---------- assemble extension ---------- */
   return '''
 extension ${className}Mapper on $className {
   static $className fromRow(Map<String, dynamic> row) {
