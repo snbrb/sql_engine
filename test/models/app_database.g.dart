@@ -15,7 +15,26 @@ class $AppDatabase extends SqlEngineDatabase {
   $AppDatabase({
     String dbPath = ':memory:',
     JournalMode mode = JournalMode.delete,
-  }) : super(dbPath: dbPath, version: 1, mode: mode, migrations: _migrations) {
+    bool enableLog = true,
+    bool foreignKeys = true,
+    Duration busyTimeout = const Duration(seconds: 5),
+    Map<String, Object> pragmas = const <String, Object>{},
+    void Function(SqlQueryEvent event)? onQuery,
+    void Function(SqlQueryEvent event)? onSlowQuery,
+    Duration slowQueryThreshold = const Duration(milliseconds: 200),
+  }) : super(
+         dbPath: dbPath,
+         version: 1,
+         mode: mode,
+         migrations: _migrations,
+         enableLog: enableLog,
+         foreignKeys: foreignKeys,
+         busyTimeout: busyTimeout,
+         pragmas: pragmas,
+         onQuery: onQuery,
+         onSlowQuery: onSlowQuery,
+         slowQueryThreshold: slowQueryThreshold,
+       ) {
     registerTable(_tables);
   }
 

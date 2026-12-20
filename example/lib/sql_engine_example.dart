@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sql_engine/sql_engine.dart';
 
+import 'advanced_example.dart';
 import 'models/app_database.dart';
 import 'models/user.dart';
 
@@ -109,6 +110,14 @@ class _SqlEngineHomePageState extends State<SqlEngineHomePage> {
     _log(' Related rows: $rows');
   }
 
+  Future<void> _advancedDemo() async {
+    final lines = await runAdvancedExamples(db);
+    for (final l in lines) {
+      debugPrint('[DEMO] $l');
+    }
+    _log('Advanced demo finished (${lines.length} steps, see console)');
+  }
+
   void _log(String msg) {
     debugPrint('[LOG] $msg');
     ScaffoldMessenger.of(context).showSnackBar(
@@ -127,6 +136,7 @@ class _SqlEngineHomePageState extends State<SqlEngineHomePage> {
       MapEntry('Upsert Data', _upsertData),
       MapEntry('Insert Related Data', _insertRelatedData),
       MapEntry('Select Related Data', _selectRelatedData),
+      MapEntry('2.1 features demo', _advancedDemo),
     ];
 
     return Scaffold(
