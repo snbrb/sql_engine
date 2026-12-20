@@ -37,18 +37,20 @@
 - Example app: replaced the stale Flutter "counter" widget test that never passed.
 
 ### Dependency updates
+Constraints are ranges so both older and current Flutter/Dart SDKs resolve; tested at the lowest bound and at the latest release (Flutter 3.50.3 / Dart 3.14.3).
+
 | Package | Old | New |
 |---|---|---|
-| analyzer | ^7.4.4 | ^13.0.0 |
-| build | ^2.4.0 | ^4.0.7 |
-| source_gen | ^2.0.0 | ^4.2.4 |
-| sqlite3 | ^3.2.0 | ^3.5.2 |
+| analyzer | ^7.4.4 | >=13.0.0 <15.0.0 (tested 13.0.0 and 14.8.0) |
+| build | ^2.4.0 | >=4.0.7 <6.0.0 (tested 4.0.7 and 5.0.0) |
+| source_gen | ^2.0.0 | >=4.2.4 <5.0.0 (tested 4.2.4 and 4.3.1) |
+| sqlite3 | ^3.2.0 | >=3.5.2 <4.0.0 (tested 3.5.2 and 3.9.3) |
 | sqlite3_web | ^0.6.0 | ^0.9.7 |
 | meta | ^1.16.0 | ^1.18.0 |
 | build_runner (dev) | ^2.4.15 | ^2.15.1 |
 | flutter_lints (dev) | ^5.0.0 | ^6.0.0 |
 
-SDK constraint unchanged (`>=3.7.2 <4.0.0`). `analyzer` 14 / `build` 5 / `sqlite3` 3.9 were not adopted: they do not resolve against the current Flutter SDK pins / `sqlite3_web`.
+SDK constraint unchanged (`>=3.7.2 <4.0.0`).
 
 ## [2.0.7] – 2026-03-28
 ### Updated

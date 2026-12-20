@@ -10,14 +10,14 @@ environment:
   flutter: '>=3.22.0'
 
 dependencies:
-  analyzer: ^13.0.0
-  build: ^4.0.7
+  analyzer: '>=13.0.0 <15.0.0'
+  build: '>=4.0.7 <6.0.0'
   flutter:
     sdk: flutter
   meta: ^1.18.0
   path: ^1.9.1
-  source_gen: ^4.2.4
-  sqlite3: ^3.5.2
+  source_gen: '>=4.2.4 <5.0.0'
+  sqlite3: '>=3.5.2 <4.0.0'
   sqlite3_web: ^0.9.7
 
 dev_dependencies:

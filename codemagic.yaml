@@ -4,7 +4,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment:
-      flutter: stable
+      flutter: 3.50.3
     triggering:
       events:
         - push
@@ -27,6 +27,7 @@ workflows:
         script: |
           cd example
           flutter pub get
+          flutter analyze --no-fatal-infos
           flutter test
       - name: Publish dry run
         script: dart pub publish --dry-run
@@ -41,7 +42,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 20
     environment:
-      flutter: stable
+      flutter: 3.50.3
       groups:
         - pub_credentials
     scripts:
