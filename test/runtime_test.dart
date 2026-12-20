@@ -518,6 +518,71 @@ void main() {
     });
   });
 
+  group('queryStream backpressure', () {
+    setUp(() async {
+      await db.insertAll('items', <Map<String, Object?>>[
+        for (int i = 0; i < 2000; i++)
+          <String, Object?>{'name': 'n$i', 'qty': i},
+      ]);
+    });
+
+    test('empty result completes', () async {
+      expect(
+        await db.queryStream('SELECT * FROM items WHERE qty < 0').toList(),
+        isEmpty,
+      );
+    });
+
+    test('pause stops production, resume continues, order preserved', () async {
+      final List<int> got = <int>[];
+      final Completer<void> done = Completer<void>();
+      late StreamSubscription<Map<String, Object?>> sub;
+      sub = db.queryStream('SELECT qty FROM items ORDER BY qty').listen((
+        Map<String, Object?> r,
+      ) {
+        got.add(r['qty']! as int);
+        if (got.length == 10) {
+          sub.pause();
+          Future<void>.delayed(const Duration(milliseconds: 50)).then((_) {
+            expect(
+              got.length,
+              lessThan(600),
+              reason: 'producer must not run ahead while paused',
+            );
+            sub.resume();
+          });
+        }
+      }, onDone: done.complete);
+      await done.future;
+      expect(got, List<int>.generate(2000, (int i) => i));
+    });
+
+    test(
+      'cancel mid-stream releases the statement and DB stays usable',
+      () async {
+        int n = 0;
+        await for (final Map<String, Object?> _ in db.queryStream(
+          'SELECT * FROM items',
+        )) {
+          if (++n == 5) {
+            break;
+          }
+        }
+        expect(await db.count('items'), 2000);
+        await db
+            .vacuum(); // would fail with SQLITE_LOCKED if a statement leaked
+      },
+    );
+
+    test('listening on a closed database yields a typed error', () async {
+      final SqlEngineDatabase d = newDb();
+      await expectLater(
+        d.queryStream('SELECT 1').toList(),
+        throwsA(isA<SqlDatabaseClosedException>()),
+      );
+    });
+  });
+
   group('writes', () {
     test('insertRow default values & conflict algorithms', () async {
       await db.executeScript(

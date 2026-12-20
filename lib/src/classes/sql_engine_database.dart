@@ -16,6 +16,9 @@ import 'sql_engine_table.dart';
 
 final SqliteDriverFactory _driverFactory = getDriverFactory();
 
+/// Rows emitted per event-loop turn by [SqlEngineDatabase.queryStream].
+const int _streamSlice = 256;
+
 /// The outcome of one statement execution (internal).
 typedef _ExecResult =
     ({List<Map<String, Object?>>? rows, int changes, int lastId});
@@ -701,26 +704,84 @@ class SqlEngineDatabase {
   Stream<Map<String, Object?>> queryStream(
     String sql, [
     List<Object?> parameters = const <Object?>[],
-  ]) async* {
-    final CommonDatabase db = _requireOpen();
-    final Stopwatch sw = Stopwatch()..start();
+  ]) {
+    late StreamController<Map<String, Object?>> controller;
     CommonPreparedStatement? stmt;
+    IteratingCursor? cursor;
+    final Stopwatch sw = Stopwatch();
     int n = 0;
     Object? failure;
-    try {
-      stmt = db.prepare(sql);
-      final IteratingCursor cursor = stmt.selectCursor(parameters);
-      while (cursor.moveNext()) {
-        n++;
-        yield Map<String, Object?>.of(cursor.current);
+    bool finished = false;
+    bool pumping = false;
+
+    void finish() {
+      if (finished) {
+        return;
       }
-    } on Object catch (e) {
-      failure = e;
-      throw SqlEngineException.wrap('Error executing query: $sql', e);
-    } finally {
+      finished = true;
       stmt?.close();
+      stmt = null;
       _emit(sql, parameters, sw, rowCount: n, error: failure);
     }
+
+    // Emits bounded slices and yields to the event loop between them, so the
+    // consumer's backpressure (pause) is honoured and memory stays flat.
+    Future<void> pump() async {
+      if (pumping) {
+        return;
+      }
+      pumping = true;
+      try {
+        while (!finished && controller.hasListener && !controller.isPaused) {
+          for (int i = 0; i < _streamSlice; i++) {
+            if (!cursor!.moveNext()) {
+              finish();
+              await controller.close();
+              return;
+            }
+            n++;
+            controller.add(Map<String, Object?>.of(cursor!.current));
+          }
+          await Future<void>.delayed(Duration.zero);
+        }
+      } on Object catch (e, st) {
+        failure = e;
+        finish();
+        controller.addError(
+          SqlEngineException.wrap('Error executing query: $sql', e),
+          st,
+        );
+        await controller.close();
+      } finally {
+        pumping = false;
+      }
+    }
+
+    controller = StreamController<Map<String, Object?>>(
+      onListen: () {
+        sw.start();
+        try {
+          stmt = _requireOpen().prepare(sql);
+          cursor = stmt!.selectCursor(parameters);
+        } on Object catch (e, st) {
+          failure = e;
+          finish();
+          controller
+            ..addError(
+              e is SqlEngineException
+                  ? e
+                  : SqlEngineException.wrap('Error executing query: $sql', e),
+              st,
+            )
+            ..close();
+          return;
+        }
+        unawaited(pump());
+      },
+      onResume: () => unawaited(pump()),
+      onCancel: finish,
+    );
+    return controller.stream;
   }
 
   // ───────────────────────────── writes ─────────────────────────────
