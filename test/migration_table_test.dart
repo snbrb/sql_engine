@@ -29,7 +29,7 @@ void main() {
       positionalParams: <Object?>['Ada'],
     );
     print('insertId: $insertId');
-    dbV1.close();
+    await dbV1.close();
 
     /* ───────────── 2. Reopen with version=2 and migration ───────────── */
     final SqlEngineDatabase dbV2 = SqlEngineDatabase(
@@ -55,6 +55,6 @@ void main() {
     expect(rows.first['full_name'], equals('Ada'));
     expect(rows.first.containsKey('email'), isTrue);
 
-    dbV2.close();
+    await dbV2.close();
   });
 }

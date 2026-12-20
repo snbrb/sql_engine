@@ -15,7 +15,7 @@ void main() {
   });
 
   tearDown(() async {
-    database.close();
+    await database.close();
   });
 
   test('Seed data is inserted into users table on creation', () async {
