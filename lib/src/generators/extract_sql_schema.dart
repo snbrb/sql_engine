@@ -11,14 +11,16 @@ import '../../sql_engine.dart';
 List<SqlSchema> extractSqlSchemas(ClassElement element) {
   final List<ConstantReader> schemaReaders = <ConstantReader>[];
 
-  for (final ElementAnnotation metadata in element.metadata) {
+  for (final ElementAnnotation metadata in element.metadata.annotations) {
     final DartObject? constantValue = metadata.computeConstantValue();
     if (constantValue == null) {
       continue;
     }
 
     final ConstantReader reader = ConstantReader(constantValue);
-    if (reader.instanceOf(TypeChecker.fromRuntime(SqlSchema))) {
+    if (reader.instanceOf(
+      TypeChecker.typeNamed(SqlSchema, inPackage: 'sql_engine'),
+    )) {
       schemaReaders.add(reader);
     }
   }

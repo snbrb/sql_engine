@@ -30,7 +30,7 @@ class SqlEngineGenerator extends GeneratorForAnnotation<SqlTable> {
     }
 
     final ClassElement classElement = element;
-    final String className = classElement.name;
+    final String className = classElement.displayName;
     final String tableName = annotation.read('tableName').stringValue;
     final bool softDelete = annotation.read('softDelete').boolValue;
 

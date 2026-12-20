@@ -22,7 +22,7 @@ class SqlDatabaseGenerator extends GeneratorForAnnotation<SqlDatabase> {
       );
     }
 
-    final String dbClassName = element.name;
+    final String dbClassName = element.displayName;
     final int version = annotation.read('version').intValue;
 
     final List<String> models =
