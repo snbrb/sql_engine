@@ -7,7 +7,9 @@
   - `SqlSearchMode.keywords` / `prefix` / `phrase` / `advanced`, `Where` filtering, pagination, soft-delete filtering.
   - `rebuildSearchIndex(table)`.
   - Exceptions `SqlSearchException`, `SqlSearchUnsupportedException`, `SqlSearchQueryException`.
-- `SqlEngineTable.searchable`, `searchRowIdColumn` and `searchSoftDeleteColumn` (with defaults, for hand-written tables).
+- `SqlEngineTable.searchable`, `searchRowIdColumn` and `searchSoftDeleteColumn` (with defaults, for hand-written tables). Classes that `implements` `SqlEngineTable` instead of extending it must add these three members.
+- Example app: a search-as-you-type page.
+- Tests: 208 in the package (was 173).
 
 ### Changed
 - Databases with a searchable table enable `PRAGMA recursive_triggers`. Others are unaffected.

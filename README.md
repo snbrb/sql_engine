@@ -206,7 +206,7 @@ Supported value types:
 
 ```yaml
 dependencies:
-  sql_engine: ^2.1.0
+  sql_engine: ^2.2.0
 
 dev_dependencies:
   build_runner: ^2.15.1
@@ -503,7 +503,7 @@ When you open the database with a higher version value, the engine:
 
 ## Advanced topics
 
-- FTS5 virtual tables (`CREATE VIRTUAL TABLE … USING fts5`)
+- Full-text search: see *Full-text search (2.2)*; `createFTSTable` for hand-managed FTS5 tables
 - WAL vs DELETE journal modes (`JournalMode.wal`)
 - Transactions (see *What's new in 2.1*)
 
