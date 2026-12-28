@@ -577,6 +577,65 @@ void main() {
     });
   });
 
+  group('further behaviour', () {
+    test('every list element keeps its score and highlights on map', () async {
+      final List<SqlSearchResult<Product>> hits = await db.searchProducts(
+        'headphones',
+        highlight: const SqlHighlight(),
+        snippet: const SqlSnippet(),
+      );
+      final List<SqlSearchResult<String>> names = <SqlSearchResult<String>>[
+        for (final SqlSearchResult<Product> h in hits)
+          h.map((Product p) => p.name),
+      ];
+      expect(names.models.first, 'Wireless Headphones');
+      expect(names.first.score, hits.first.score);
+      expect(names.first.highlights, hits.first.highlights);
+      expect(names.first.snippets, hits.first.snippets);
+    });
+
+    test('search after close throws the closed error', () async {
+      await db.close();
+      await expectLater(
+        db.searchProducts('lamp'),
+        throwsA(isA<SqlDatabaseClosedException>()),
+      );
+      await expectLater(
+        db.rebuildSearchIndex('products'),
+        throwsA(isA<SqlDatabaseClosedException>()),
+      );
+    });
+
+    test('Where.inList above the inline limit filters matches', () async {
+      final List<SqlSearchResult<Product>> hits = await db.searchProducts(
+        'headphones',
+        where: Where.inList('id', <int>[for (int i = 2; i < 700; i++) i]),
+      );
+      expect(hits.models.map((Product p) => p.id), <int>[2]);
+    });
+
+    test('search sees uncommitted rows inside its transaction', () async {
+      await db.transaction(() async {
+        await db.insertProduct(product(8, 'Turntable'));
+        expect(await ids(db, 'turntable'), <int>[8]);
+      });
+    });
+
+    test('a backup keeps a working index', () async {
+      final Directory dir = await Directory.systemTemp.createTemp('se_backup');
+      final String path = '${dir.path}/copy.db';
+      await db.backupTo(path);
+      final SqlEngineDatabase copy = database(<SqlEngineTable>[
+        const ProductTable(),
+      ], path: path);
+      await copy.open();
+      expect(await ids(copy, 'lamp'), <int>[4]);
+      await expectIndexConsistent(copy);
+      await copy.close();
+      await dir.delete(recursive: true);
+    });
+  });
+
   group('unsupported SQLite', () {
     test('a searchable table fails to open with a typed error', () async {
       final SqlEngineDatabase no =
