@@ -4,11 +4,14 @@ import 'dart:async';
 
 import 'package:sqlite3/common.dart';
 
+import '../annotations/sql_searchable.dart';
 import '../drivers/sqlite_driver_factory.dart';
 import '../enums/journal_mode.dart';
 import '../exceptions.dart';
 import '../query/sql_identifier.dart';
 import '../query/where.dart';
+import '../search/search_sql.dart';
+import '../search/sql_search.dart';
 import '../utils/db_utils.dart';
 import './sql_engine_migration.dart';
 import './sql_query_event.dart';
@@ -152,6 +155,9 @@ class SqlEngineDatabase {
     _db = db;
     try {
       _applyOpenPragmas(db);
+      if (_usesSearch && !fts5Supported) {
+        throw SqlSearchUnsupportedException();
+      }
 
       final int current = db.userVersion;
       final bool isFresh = current == 0 && !_hasUserTables(db);
@@ -171,6 +177,8 @@ class SqlEngineDatabase {
         }
         if (current < version) {
           _applyMigrations(db, current, version);
+        } else {
+          _refreshSearchIndexes(db);
         }
       }
     } on Object catch (e) {
@@ -197,6 +205,11 @@ class SqlEngineDatabase {
       }
       db.execute('PRAGMA $name = $value');
     });
+    if (_usesSearch) {
+      // Without this, rows removed by `INSERT OR REPLACE` fire no delete
+      // trigger and leave stale entries in the search index.
+      db.execute('PRAGMA recursive_triggers = ON');
+    }
   }
 
   bool _hasUserTables(CommonDatabase db) =>
@@ -247,6 +260,8 @@ class SqlEngineDatabase {
         }
       }
 
+      _syncSearchIndexes(db);
+
       db.execute('PRAGMA user_version = $version;');
       db.execute(
         "INSERT INTO _migrations (version, description, applied_at) VALUES (0, 'Initial version', ?)",
@@ -278,6 +293,8 @@ class SqlEngineDatabase {
   void _applyMigrations(CommonDatabase db, int fromVersion, int toVersion) {
     db.execute('BEGIN IMMEDIATE');
     try {
+      // Triggers would block or distort schema changes; rebuilt below.
+      _dropSearchIndexes(db);
       for (int v = fromVersion + 1; v <= toVersion; v++) {
         final List<SqlEngineMigration> step = _migrationsFor(
           v,
@@ -296,12 +313,13 @@ class SqlEngineDatabase {
         );
         db.execute('PRAGMA user_version = $v;');
       }
+      _syncSearchIndexes(db);
       db.execute('COMMIT');
     } on Object catch (e) {
       if (!db.autocommit) {
         db.execute('ROLLBACK');
       }
-      if (e is SqlMigrationException) {
+      if (e is SqlMigrationException || e is SqlSearchException) {
         rethrow;
       }
       throw SqlMigrationException(
@@ -327,6 +345,7 @@ class SqlEngineDatabase {
 
     db.execute('BEGIN IMMEDIATE');
     try {
+      _dropSearchIndexes(db);
       for (int v = currentVersion; v > targetVersion; v--) {
         final List<SqlEngineMigration> step = _migrationsFor(
           v,
@@ -340,6 +359,8 @@ class SqlEngineDatabase {
           <Object?>[DateTime.now().millisecondsSinceEpoch, v],
         );
       }
+      // An older schema may lack indexed columns; such indexes stay dropped.
+      _syncSearchIndexes(db, skipMissingColumns: true);
       db.execute('PRAGMA user_version = $targetVersion;');
       db.execute('COMMIT');
     } on Object catch (e) {
@@ -1137,20 +1158,10 @@ class SqlEngineDatabase {
 
   // ───────────────────────────── FTS5 ─────────────────────────────
 
-  String _ftsColumn(String c) {
-    final RegExpMatch? m = RegExp(
-      r'^\s*(\w+)(\s+UNINDEXED)?\s*$',
-      caseSensitive: false,
-    ).firstMatch(c);
-    if (m == null) {
-      throw ArgumentError.value(c, 'columns', 'Invalid FTS column');
-    }
-    return '${quoteIdentifier(m.group(1)!)}${m.group(2) != null ? ' UNINDEXED' : ''}';
-  }
-
-  String _sqlString(String s) => "'${s.replaceAll("'", "''")}'";
-
   /// Creates an FTS5 virtual table.
+  ///
+  /// For a model's columns prefer `@SqlSearchable`, which also keeps the index
+  /// in sync.
   void createFTSTable({
     required String tableName,
     required List<String> columns,
@@ -1159,25 +1170,14 @@ class SqlEngineDatabase {
     String? tokenize,
     String? prefix, // e.g. '2,3'
   }) {
-    final String columnList = columns.map(_ftsColumn).join(', ');
-    final List<String> options = <String>[];
-
-    if (externalContentTable != null) {
-      options.add('content=${_sqlString(externalContentTable)}');
-    } else if (contentless) {
-      options.add("content=''");
-    }
-    if (tokenize != null) {
-      options.add('tokenize=${_sqlString(tokenize)}');
-    }
-    if (prefix != null) {
-      options.add('prefix=${_sqlString(prefix)}');
-    }
-
-    final String optionsSql =
-        options.isNotEmpty ? ', ${options.join(', ')}' : '';
-    final String sql =
-        'CREATE VIRTUAL TABLE ${quoteIdentifier(tableName)} USING fts5($columnList$optionsSql);';
+    final String sql = ftsCreateSql(
+      tableName: tableName,
+      columns: columns,
+      contentless: contentless,
+      externalContentTable: externalContentTable,
+      tokenize: tokenize,
+      prefix: prefix,
+    );
 
     if (enableLog) {
       print('[SQL][FTS5] $sql');
@@ -1187,7 +1187,14 @@ class SqlEngineDatabase {
 
   /// Whether this SQLite build has FTS5.
   bool get fts5Supported {
-    final ResultSet result = _requireOpen().select('PRAGMA compile_options;');
+    final CommonDatabase db = _requireOpen();
+    // Builds can omit compile options, so also ask for the module itself.
+    if (db
+        .select("SELECT 1 FROM pragma_module_list WHERE name = 'fts5'")
+        .isNotEmpty) {
+      return true;
+    }
+    final ResultSet result = db.select('PRAGMA compile_options;');
     return result.any(
       (Row row) =>
           row.values.any((Object? v) => v.toString().contains('ENABLE_FTS5')),
@@ -1196,4 +1203,329 @@ class SqlEngineDatabase {
 
   /// Alias for [fts5Supported].
   bool isFTS5Available() => fts5Supported;
+
+  // ───────────────────────────── full-text search ─────────────────────────────
+
+  /// Full-text searches a table annotated with `@SqlSearchable`, most relevant
+  /// first.
+  ///
+  /// [query] is plain text unless [mode] is [SqlSearchMode.advanced]; a query
+  /// without any word returns no results. [where] filters on the table's
+  /// columns, and soft-deleted rows are skipped unless [includeDeleted].
+  ///
+  /// Generated models have a typed `search<Model>s` equivalent.
+  ///
+  /// ```dart
+  /// final hits = await db.search('products', 'wireless head',
+  ///     mode: SqlSearchMode.prefix,
+  ///     where: Where.lt('price', 100),
+  ///     highlight: const SqlHighlight());
+  /// ```
+  ///
+  /// Throws [SqlSearchException] if [table] has no search index and
+  /// [SqlSearchQueryException] for invalid advanced syntax.
+  Future<List<SqlSearchResult<Map<String, Object?>>>> search(
+    String table,
+    String query, {
+    int limit = 20,
+    int offset = 0,
+    Where? where,
+    SqlSearchMode mode = SqlSearchMode.keywords,
+    bool includeDeleted = false,
+    SqlHighlight? highlight,
+    SqlSnippet? snippet,
+  }) async {
+    _requireOpen();
+    if (limit < 0 || offset < 0) {
+      throw ArgumentError('limit and offset must not be negative');
+    }
+    if (snippet != null && (snippet.maxTokens < 1 || snippet.maxTokens > 64)) {
+      throw ArgumentError.value(
+        snippet.maxTokens,
+        'maxTokens',
+        'Must be from 1 to 64',
+      );
+    }
+    final SqlEngineTable tbl = _searchableTable(table);
+    final SqlSearchable config = tbl.searchable!;
+    final String? match = searchMatchExpression(
+      query,
+      mode,
+      tokenizer: config.tokenizer,
+    );
+    if (match == null) {
+      return <SqlSearchResult<Map<String, Object?>>>[];
+    }
+
+    final String source = quoteIdentifier(tbl.tableName);
+    final String fts = quoteIdentifier(searchIndexName(tbl.tableName));
+    final List<Object?> params = <Object?>[
+      for (final String c in config.columns) config.weights[c] ?? 1.0,
+    ];
+    final List<String> select = <String>[
+      'rowid AS _se_rowid',
+      'bm25($fts, ${List<String>.filled(config.columns.length, '?').join(', ')}) AS _se_rank',
+    ];
+    for (int i = 0; i < config.columns.length; i++) {
+      if (highlight != null) {
+        select.add('highlight($fts, $i, ?, ?) AS _se_h$i');
+        params.addAll(<Object?>[highlight.start, highlight.end]);
+      }
+      if (snippet != null) {
+        select.add('snippet($fts, $i, ?, ?, ?, ?) AS _se_s$i');
+        params.addAll(<Object?>[
+          snippet.start,
+          snippet.end,
+          snippet.ellipsis,
+          snippet.maxTokens,
+        ]);
+      }
+    }
+    params.add(match);
+
+    // The FTS columns stay inside the subquery, so the unqualified column names
+    // of a [Where] resolve to the content table.
+    final List<String> filters = <String>[
+      if (where != null) '(${where.sql})',
+      if (!includeDeleted && tbl.searchSoftDeleteColumn != null)
+        '$source.${quoteIdentifier(tbl.searchSoftDeleteColumn!)} IS NULL',
+    ];
+    params.addAll(<Object?>[...?where?.params, limit, offset]);
+    final String sql =
+        'SELECT $source.*, _se_match.* FROM '
+        '(SELECT ${select.join(', ')} FROM $fts WHERE $fts MATCH ?) AS _se_match '
+        'JOIN $source ON $source.${quoteIdentifier(tbl.searchRowIdColumn)} = _se_match._se_rowid '
+        '${filters.isEmpty ? '' : 'WHERE ${filters.join(' AND ')} '}'
+        'ORDER BY _se_match._se_rank, _se_match._se_rowid LIMIT ? OFFSET ?';
+
+    final List<Map<String, Object?>> rows;
+    try {
+      rows = _execute(sql, params).rows!;
+    } on SqlEngineException catch (e) {
+      if (mode == SqlSearchMode.advanced && !_isValidMatch(fts, match)) {
+        throw SqlSearchQueryException('Invalid FTS5 query: $query', e.cause);
+      }
+      rethrow;
+    }
+
+    Map<String, String> texts(Map<String, Object?> row, String key) =>
+        <String, String>{
+          for (int i = 0; i < config.columns.length; i++)
+            if (row['$key$i'] != null) config.columns[i]: '${row['$key$i']}',
+        };
+
+    return <SqlSearchResult<Map<String, Object?>>>[
+      for (final Map<String, Object?> row in rows)
+        SqlSearchResult<Map<String, Object?>>(
+          // bm25 is smaller for better matches.
+          score: -(row['_se_rank']! as num).toDouble(),
+          highlights: texts(row, '_se_h'),
+          snippets: texts(row, '_se_s'),
+          model: row..removeWhere((String k, _) => k.startsWith('_se_')),
+        ),
+    ];
+  }
+
+  /// Re-indexes every row of a searchable [table].
+  ///
+  /// Only needed after the table was written by something that bypassed the
+  /// triggers, such as another tool using `INSERT OR REPLACE` with
+  /// `recursive_triggers` off.
+  Future<void> rebuildSearchIndex(String table) async {
+    _requireOpen();
+    final String fts = quoteIdentifier(
+      searchIndexName(_searchableTable(table).tableName),
+    );
+    _execute("INSERT INTO $fts ($fts) VALUES ('rebuild')", const <Object?>[]);
+  }
+
+  bool get _usesSearch =>
+      _tableObjects.any((SqlEngineTable t) => t.searchable != null);
+
+  SqlEngineTable _searchableTable(String table) => _tableObjects.firstWhere(
+    (SqlEngineTable t) => t.tableName == table && t.searchable != null,
+    orElse:
+        () =>
+            throw SqlSearchException(
+              'Table "$table" is not registered as searchable. Annotate its '
+              'model with @SqlSearchable and register the table.',
+            ),
+  );
+
+  bool _isValidMatch(String fts, String match) {
+    try {
+      _requireOpen().select(
+        'SELECT rowid FROM $fts WHERE $fts MATCH ? LIMIT 1',
+        <Object?>[match],
+      );
+      return true;
+    } on SqliteException {
+      return false;
+    }
+  }
+
+  bool _objectExists(CommonDatabase db, String name) =>
+      db.select('SELECT 1 FROM sqlite_master WHERE name = ?', <Object?>[
+        name,
+      ]).isNotEmpty;
+
+  /// The DDL the index of [table] was built from, or `null` if there is none.
+  String? _indexDefinition(CommonDatabase db, String table) {
+    if (!_objectExists(db, searchRegistryTable)) {
+      return null;
+    }
+    final ResultSet rows = db.select(
+      'SELECT definition FROM $searchRegistryTable WHERE table_name = ?',
+      <Object?>[table],
+    );
+    return rows.isEmpty ? null : rows.first['definition'] as String;
+  }
+
+  void _dropSearchIndex(CommonDatabase db, String table) {
+    for (final String trigger in searchTriggerNames(table)) {
+      db.execute('DROP TRIGGER IF EXISTS ${quoteIdentifier(trigger)}');
+    }
+    // A virtual table cannot be dropped without its module; keep the record of
+    // owning it, so that a build with FTS5 can finish the job.
+    if (!fts5Supported) {
+      return;
+    }
+    db.execute(
+      'DROP TABLE IF EXISTS ${quoteIdentifier(searchIndexName(table))}',
+    );
+    db.execute(
+      'DELETE FROM $searchRegistryTable WHERE table_name = ?',
+      <Object?>[table],
+    );
+  }
+
+  void _dropSearchIndexes(CommonDatabase db) {
+    for (final SqlEngineTable tbl in _tableObjects) {
+      if (_indexDefinition(db, tbl.tableName) != null) {
+        _dropSearchIndex(db, tbl.tableName);
+      }
+    }
+  }
+
+  /// Brings the indexes of an already up-to-date schema in line with the
+  /// annotations, taking the write lock only when something has to change.
+  void _refreshSearchIndexes(CommonDatabase db) {
+    if (!_syncSearchIndexes(db, apply: false)) {
+      return;
+    }
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      _syncSearchIndexes(db);
+      db.execute('COMMIT');
+    } on Object {
+      if (!db.autocommit) {
+        db.execute('ROLLBACK');
+      }
+      rethrow;
+    }
+  }
+
+  /// Creates, rebuilds (with backfill) or removes search indexes so they match
+  /// the registered tables. Returns whether anything differed; with
+  /// [apply] `false` nothing is written.
+  bool _syncSearchIndexes(
+    CommonDatabase db, {
+    bool apply = true,
+    bool skipMissingColumns = false,
+  }) {
+    if (!_usesSearch && !_objectExists(db, searchRegistryTable)) {
+      return false;
+    }
+    bool differs = false;
+    for (final SqlEngineTable tbl in _tableObjects) {
+      final String name = tbl.tableName;
+      final String? current = _indexDefinition(db, name);
+      final SqlSearchable? config = tbl.searchable;
+      if (config == null) {
+        if (current != null) {
+          differs = true;
+          if (apply) {
+            _dropSearchIndex(db, name);
+          }
+        }
+        continue;
+      }
+      final String? invalid = searchableError(config);
+      if (invalid != null) {
+        throw SqlSearchException('Table "$name": $invalid');
+      }
+      final ResultSet columns = db.select(
+        'PRAGMA table_info(${quoteIdentifier(name)})',
+      );
+      if (columns.isEmpty) {
+        continue; // Created by a later migration.
+      }
+      final Set<Object?> present = <Object?>{
+        for (final Row r in columns) r['name'],
+      };
+      if (!present.containsAll(config.columns)) {
+        if (skipMissingColumns) {
+          continue;
+        }
+        throw SqlSearchException(
+          'Table "$name" lacks some searchable columns '
+          '(${config.columns.join(', ')}). Add a migration for them.',
+        );
+      }
+      final List<Row> keys = columns.where((Row r) => r['pk'] != 0).toList();
+      if (keys.length != 1 ||
+          keys.single['name'] != tbl.searchRowIdColumn ||
+          '${keys.single['type']}'.toLowerCase() != 'integer') {
+        throw SqlSearchException(
+          'Table "$name" needs "${tbl.searchRowIdColumn}" as its single '
+          'INTEGER PRIMARY KEY to be searchable.',
+        );
+      }
+
+      final List<String> ddl = searchIndexDdl(
+        name,
+        tbl.searchRowIdColumn,
+        config,
+      );
+      final String definition = ddl.join('\n');
+      final String index = searchIndexName(name);
+      if (current == definition &&
+          <String>[
+            index,
+            ...searchTriggerNames(name),
+          ].every((String o) => _objectExists(db, o))) {
+        continue;
+      }
+      if (current == null) {
+        for (final String o in <String>[index, ...searchTriggerNames(name)]) {
+          if (_objectExists(db, o)) {
+            throw SqlSearchException(
+              'Cannot create the search index of "$name": "$o" already exists '
+              'and was not created by sql_engine.',
+            );
+          }
+        }
+      }
+      differs = true;
+      if (!apply) {
+        continue;
+      }
+      if (enableLog) {
+        print('[SQL][FTS5] Building search index "$index"');
+      }
+      db.execute(
+        'CREATE TABLE IF NOT EXISTS $searchRegistryTable '
+        '(table_name TEXT NOT NULL PRIMARY KEY, definition TEXT NOT NULL)',
+      );
+      _dropSearchIndex(db, name);
+      ddl.forEach(db.execute);
+      final String fts = quoteIdentifier(index);
+      db.execute("INSERT INTO $fts ($fts) VALUES ('rebuild')");
+      db.execute(
+        'INSERT INTO $searchRegistryTable (table_name, definition) VALUES (?, ?)',
+        <Object?>[name, definition],
+      );
+    }
+    return differs;
+  }
 }

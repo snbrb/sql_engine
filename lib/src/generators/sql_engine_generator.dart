@@ -5,10 +5,12 @@ import 'package:build/build.dart';
 import 'package:source_gen/source_gen.dart';
 
 import '../../sql_engine.dart';
+import '../search/search_sql.dart';
 
 import 'extract_sql_create_table_query.dart';
 import 'extract_sql_indexes.dart';
 import 'extract_sql_schema.dart';
+import 'extract_sql_searchable.dart';
 import 'generate_index_statement.dart';
 import 'generate_migrations.dart';
 import 'generate_sql_engine_table_class.dart';
@@ -71,6 +73,17 @@ class SqlEngineGenerator extends GeneratorForAnnotation<SqlTable> {
       }
     }
 
+    final SqlSearchable? searchable = extractSqlSearchable(classElement);
+    if (searchable != null) {
+      final String? error = searchableSchemaError(searchable, columns);
+      if (error != null) {
+        throw InvalidGenerationSourceError(
+          '@SqlSearchable on $className: $error.',
+          element: classElement,
+        );
+      }
+    }
+
     // handle indexes
     final List<SqlIndex> indexes = extractSqlIndexes(classElement);
     final List<String> createIndexes = generateIndexStatements(
@@ -89,6 +102,7 @@ class SqlEngineGenerator extends GeneratorForAnnotation<SqlTable> {
       schemas: schemas,
       createIndexes: createIndexes,
       softDelete: softDelete,
+      searchable: searchable,
     );
 
     return output;

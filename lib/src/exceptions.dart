@@ -122,3 +122,27 @@ class SqlMigrationException extends SqlEngineException {
   /// Creates a [SqlMigrationException].
   SqlMigrationException(super.message, [super.cause]);
 }
+
+/// Thrown when full-text search cannot be set up or used: the table is not
+/// searchable, its configuration does not fit the database, or one of the
+/// subclasses applies.
+class SqlSearchException extends SqlEngineException {
+  /// Creates a [SqlSearchException].
+  SqlSearchException(super.message, [super.cause]);
+}
+
+/// Thrown when the SQLite build in use has no FTS5 module.
+class SqlSearchUnsupportedException extends SqlSearchException {
+  /// Creates a [SqlSearchUnsupportedException].
+  SqlSearchUnsupportedException([
+    super.message =
+        'Full-text search needs SQLite with FTS5, which this build does not '
+            'include.',
+  ]);
+}
+
+/// Thrown when a `SqlSearchMode.advanced` query is not valid FTS5 syntax.
+class SqlSearchQueryException extends SqlSearchException {
+  /// Creates a [SqlSearchQueryException].
+  SqlSearchQueryException(super.message, [super.cause]);
+}

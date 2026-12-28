@@ -1,3 +1,5 @@
+import '../annotations/sql_searchable.dart';
+
 /// Base class of generated `<Model>Table` classes: describes how to create a
 /// table at every schema version.
 abstract class SqlEngineTable {
@@ -21,7 +23,15 @@ abstract class SqlEngineTable {
   /// optional seed data
   List<Map<String, dynamic>> get initialSeedData => <Map<String, dynamic>>[];
 
-  //String get createTable => '';
+  /// Full-text search configuration, or `null` when the table is not
+  /// searchable.
+  SqlSearchable? get searchable => null;
+
+  /// The integer primary key the search index refers to.
+  String get searchRowIdColumn => 'id';
+
+  /// Column marking soft-deleted rows, which searches skip by default.
+  String? get searchSoftDeleteColumn => null;
 
   /// Creates a table description.
   const SqlEngineTable({required this.tableName});

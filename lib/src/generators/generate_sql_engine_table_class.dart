@@ -5,6 +5,7 @@ import 'generate_crud_methods.dart';
 import 'generate_mapper_extension.dart';
 import 'generate_migration_code.dart';
 import 'generate_model_crud_helpers.dart';
+import 'generate_search_helpers.dart';
 import 'generate_seed_data.dart';
 
 String generateSqlEngineTableClass({
@@ -16,6 +17,7 @@ String generateSqlEngineTableClass({
   required List<SqlSchema> schemas,
   List<String> createIndexes = const <String>[],
   bool softDelete = false,
+  SqlSearchable? searchable,
 }) {
   //
   final String migrationCode = generateMigrationCode(migrations);
@@ -28,7 +30,19 @@ String generateSqlEngineTableClass({
     className: originalClassName,
     tableName: tableName,
     columns: columns,
+    searchable: searchable != null,
   );
+
+  final String searchMembers =
+      searchable == null
+          ? ''
+          : generateSearchTableMembers(
+            searchable,
+            rowIdColumn: columns.firstWhere((SqlColumn c) => c.primaryKey).name,
+            softDelete: softDelete,
+          );
+  final String searchExtension =
+      searchable == null ? '' : generateSearchExtension(originalClassName);
 
   final String crudMethods = generateCrudMethods(
     originalClassName: originalClassName,
@@ -81,12 +95,14 @@ class ${originalClassName}Table extends SqlEngineTable {
   @override
   String get createTable => r"""$createTableSql""";
 
+$searchMembers
   static List<SqlEngineMigration> get migrations => [
     $migrationCode
   ];
 }
 $mapperExtension
 $crudMethods
+$searchExtension
 $crudHelpers
 $binaryExt
 ''';

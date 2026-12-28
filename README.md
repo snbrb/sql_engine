@@ -8,6 +8,7 @@
 
 ## Key features
 
+- **Offline full-text search** *(2.2)* – add `@SqlSearchable` to a model for an FTS5 index, kept in sync, with ranked and highlighted results.
 - **Raw SQL freedom** – run any statement you like (`JOIN`, `UPSERT`, FTS5…).
 - **Schema annotations** – use `@SqlTable` + `@SqlSchema` to generate  
   `CREATE TABLE` scripts *and* versioned migrations automatically.
@@ -42,6 +43,105 @@ Under the hood, the generator packs non-null fields only and writes via `ByteDat
 ---
 
 
+
+## Full-text search (2.2)
+
+Add one annotation to a model and re-run `build_runner`:
+
+```dart
+@SqlTable(tableName: 'products', version: 1)
+@SqlSearchable(columns: ['name', 'description'])
+@SqlSchema(
+  version: 1,
+  columns: [
+    SqlColumn(name: 'id', type: SqlType.integer, primaryKey: true, autoincrement: true, nullable: false),
+    SqlColumn(name: 'name', type: SqlType.text, nullable: false),
+    SqlColumn(name: 'description', type: SqlType.text),
+  ],
+)
+class Product { /* your fields */ }
+```
+
+Then search, entirely offline:
+
+```dart
+final hits = await db.searchProducts('wireless headphones', limit: 20);
+for (final hit in hits) {
+  print('${hit.model.name}  (score ${hit.score})');
+}
+final List<Product> products = hits.models; // without the scores
+```
+
+The same search is available as `ProductCrudHelpers.search(db, …)` and, without
+code generation types, as `db.search('products', …)`.
+
+**Nothing else to do.** `open()` creates the `products_fts` index and its
+triggers and indexes the rows already in the table, so you can add the
+annotation to an app that is in users' hands without a schema version bump or a
+migration. Inserts, updates, deletes, upserts, `INSERT OR REPLACE`, batches and
+rolled-back transactions all keep the index in step.
+
+### Options
+
+```dart
+final hits = await db.searchProducts(
+  'wire head',
+  mode: SqlSearchMode.prefix,          // keywords (default) | prefix | phrase | advanced
+  where: Where.lt('price', 100),       // filter on any column of the table
+  limit: 20,
+  offset: 20,
+  highlight: const SqlHighlight(start: '<mark>', end: '</mark>'),
+  snippet: const SqlSnippet(maxTokens: 12),
+  includeDeleted: false,               // soft-deleted rows are hidden by default
+);
+hits.first.highlights['name'];
+hits.first.snippets['description'];
+```
+
+| Mode | `wire head` finds rows where… |
+|---|---|
+| `keywords` | both words occur, anywhere in the indexed columns |
+| `prefix` | words *starting with* `wire` and `head` occur |
+| `phrase` | `wire head` occurs as consecutive words in one column |
+| `advanced` | [FTS5 syntax](https://sqlite.org/fts5.html#full_text_query_syntax) applies (`OR`, `NOT`, `NEAR`, `name : term`) |
+
+All modes bind the text as a parameter. The first three treat punctuation and
+operators literally, so user input can be passed straight through; `advanced`
+throws `SqlSearchQueryException` for invalid syntax.
+
+```dart
+@SqlSearchable(
+  columns: ['name', 'description'],
+  tokenizer: 'porter unicode61',       // English stemming; or 'trigram' for substrings
+  prefix: [2, 3],                      // faster prefix search, larger index
+  weights: {'name': 10},               // BM25 column weights (default 1)
+)
+```
+
+### Things to know
+
+- Searchable columns must be `SqlType.text`, and the table needs a single
+  `SqlType.integer` primary key. The generator reports anything else.
+- Databases with a searchable table run with `PRAGMA recursive_triggers = ON`,
+  so that `INSERT OR REPLACE` also removes the replaced row from the index. Your
+  own triggers can then fire recursively too.
+- The index is built during `open()` the first time, after a tokenizer, prefix or
+  column change, and after a schema migration. On very large tables that takes a
+  moment.
+- Every program that writes the file needs FTS5, because the triggers use it. A
+  tool that writes with `INSERT OR REPLACE` and recursive triggers off leaves
+  stale entries; `db.rebuildSearchIndex('products')` repairs them.
+- Soft-deleted rows stay indexed (so `restore…ById` needs no work) and slightly
+  influence scores until purged.
+- With the default tokenizer, text written without spaces between words
+  (Chinese, Japanese, Thai) is not split into words; use `trigram`, which needs
+  search terms of at least 3 characters.
+- `tableChanges()` without a table filter also reports the index's internal
+  `products_fts_*` tables.
+- `SqlSearchUnsupportedException` is thrown by `open()` if SQLite lacks FTS5.
+  The builds bundled by the `sqlite3` package include it.
+
+---
 
 ## Soft Delete Support (2.0.4)
 To include softDelete on a tabale annotate the table 
@@ -369,7 +469,7 @@ final db = SqlEngineDatabase(
 
 * **Isolates:** a SQLite handle cannot cross isolates. Open one `SqlEngineDatabase` per isolate on the same file with `JournalMode.wal` and a `busyTimeout`; readers do not block the writer (measured in `test/stress_test.dart`).
 * **Encryption:** not built in and not tested in this release. SQLCipher needs a SQLCipher-linked `sqlite3` library and `PRAGMA key` as the very first statement on the connection, which `SqlEngineDatabase.open()` does not currently allow (it applies its own pragmas first). An open hook is on the roadmap.
-* **Web:** needs `sqlite3.wasm` served next to your app; data lives in IndexedDB. `deleteDatabase`, `backupTo` and `validateSchema` are not supported on web, and WAL is not expected to work with the IndexedDB file system. The web runtime path was compiled and its pure-Dart parts tested on Chrome, but the wasm/IndexedDB path itself was not exercised in this release.
+* **Web:** needs `sqlite3.wasm` served next to your app; data lives in IndexedDB. `deleteDatabase`, `backupTo` and `validateSchema` are not supported on web, and WAL is not expected to work with the IndexedDB file system. Full-text search, reopening and persistence across a page reload were checked in a Chromium browser. Use the `sqlite3.wasm` [released for your `sqlite3` package version](https://github.com/simolus3/sqlite3.dart/releases); a file from an older major version fails to load.
 
 ### Upgrading from 2.0.x
 
@@ -380,7 +480,7 @@ final db = SqlEngineDatabase(
 | `close()` returns `Future<void>`; using a closed/unopened DB throws `SqlDatabaseClosedException` (was `StateError`) | `await db.close()`; catch the new type. |
 | Generated SQL quotes identifiers; reserved words work as table/column names | Re-run `build_runner`. |
 | `deleteXWhere(field, …)` rejects unknown column names | Pass a real column name. |
-| Needs `analyzer ^13`, `source_gen ^4`, `build ^4` (Dart ≥ 3.7.2) | `flutter pub upgrade`. |
+| Needs `analyzer >=13 <15`, `source_gen ^4`, `build >=4 <6`, `sqlite3 >=3.5.2` (Dart ≥ 3.7.2) | `flutter pub upgrade`. |
 
 ---
 

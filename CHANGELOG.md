@@ -1,3 +1,21 @@
+## [2.2.0] – 2026-12-28
+
+### Added
+- **Offline full-text search (FTS5)** through the `@SqlSearchable(columns:, tokenizer:, prefix:, weights:)` annotation.
+  - `open()` creates the `<table>_fts` index and its triggers, backfills existing rows, and rebuilds it after configuration changes, migrations and rollbacks. No schema version bump is needed.
+  - `db.search(table, query)`, generated `search<Model>s` and `<Model>CrudHelpers.search`, returning `SqlSearchResult<T>` (model, BM25 score, highlights, snippets).
+  - `SqlSearchMode.keywords` / `prefix` / `phrase` / `advanced`, `Where` filtering, pagination, soft-delete filtering.
+  - `rebuildSearchIndex(table)`.
+  - Exceptions `SqlSearchException`, `SqlSearchUnsupportedException`, `SqlSearchQueryException`.
+- `SqlEngineTable.searchable`, `searchRowIdColumn` and `searchSoftDeleteColumn` (with defaults, for hand-written tables).
+
+### Changed
+- Databases with a searchable table enable `PRAGMA recursive_triggers`. Others are unaffected.
+- `fts5Supported` also checks SQLite's module list, so builds without compile-option diagnostics are detected correctly.
+
+### Fixed
+- Web: opening a database a second time (after `close()`, or a second database) threw `LateInitializationError`.
+
 ## [2.1.0] – 2026-12-20
 
 ### Added

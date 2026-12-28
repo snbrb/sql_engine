@@ -1,10 +1,12 @@
 import '../../sql_engine.dart';
 import '../utils/string_utils.dart';
+import 'generate_search_helpers.dart';
 
 String generateModelCrudHelpers({
   required String className,
   required String tableName,
   required List<SqlColumn> columns,
+  bool searchable = false,
 }) {
   final StringBuffer methodBuffer = StringBuffer();
 
@@ -123,6 +125,10 @@ String generateModelCrudHelpers({
     await db.flush${className}s();
   }
 ''');
+
+  if (searchable) {
+    methodBuffer.write(generateSearchCrudHelper(className));
+  }
 
   return '''
 class ${className}CrudHelpers {

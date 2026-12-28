@@ -4,6 +4,7 @@ import 'package:sql_engine/sql_engine.dart';
 import 'advanced_example.dart';
 import 'models/app_database.dart';
 import 'models/user.dart';
+import 'search_example.dart';
 
 class SqlEngineHomePage extends StatefulWidget {
   const SqlEngineHomePage({super.key});
@@ -137,6 +138,12 @@ class _SqlEngineHomePageState extends State<SqlEngineHomePage> {
       MapEntry('Insert Related Data', _insertRelatedData),
       MapEntry('Select Related Data', _selectRelatedData),
       MapEntry('2.1 features demo', _advancedDemo),
+      MapEntry(
+        'Full-text search (2.2)',
+        () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SearchExamplePage()),
+        ),
+      ),
     ];
 
     return Scaffold(
