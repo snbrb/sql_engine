@@ -145,7 +145,7 @@ in a temporary test directory; no binary or driver initialization was changed.
 Use a matching upstream WASM asset in web applications, as required by the
 existing sqlite3 setup. The subsequent real-embedding Flutter example updates
 its checked-in asset to sqlite3 3.5.2, matching `example/pubspec.lock`; see
-[the example verification report](https://pub.dev/documentation/sql_engine/2.3.0/topics/Verification-topic.html).
+[the example verification report](https://pub.dev/documentation/sql_engine/2.3.1/topics/Verification-topic.html).
 
 Reproduce the browser smoke check from the repository root:
 
@@ -168,7 +168,7 @@ addresses table columns and exposes trusted raw SQL, so a safe JSON-field
 adapter and its type/null semantics merit separate coverage. No unimplemented
 filter API is exported. Basic metadata storage/retrieval is complete.
 
-[Benchmark methodology/results](https://pub.dev/documentation/sql_engine/2.3.0/topics/Benchmarks-topic.html)
+[Benchmark methodology/results](https://pub.dev/documentation/sql_engine/2.3.1/topics/Benchmarks-topic.html)
 include all six requested dataset combinations and process memory measurements.
 
 ## Benchmark summary

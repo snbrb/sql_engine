@@ -57,7 +57,7 @@ result. The live check regenerates document and question embeddings in separate
 requests; small batch-dependent inference differences are allowed with a 1e-5
 absolute distance tolerance. Bundled deterministic comparisons use 1e-12.
 
-[Setup and reproduction commands](https://pub.dev/documentation/sql_engine/2.3.0/topics/Examples-topic.html) cover bundled tests,
+[Setup and reproduction commands](https://pub.dev/documentation/sql_engine/2.3.1/topics/Examples-topic.html) cover bundled tests,
 model download, the local server and fresh inference verification.
 
 ## Observed retrieval results

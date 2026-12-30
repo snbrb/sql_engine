@@ -55,7 +55,7 @@ dart run example/vector_search_example.dart
 For a Flutter UI with **real MiniLM embeddings**, open “Vector search with real
 embeddings” in the example app. It includes an offline preset demo and optional
 local model inference for new questions. See the [example setup and live
-verification commands](https://pub.dev/documentation/sql_engine/2.3.0/topics/Examples-topic.html).
+verification commands](https://pub.dev/documentation/sql_engine/2.3.1/topics/Examples-topic.html).
 
 ## Collections and records
 
@@ -138,14 +138,14 @@ partitions until candidate filtering is added.
 
 The code uses the existing native and web SQLite drivers. Verified here: macOS
 ARM64 (Dart VM and Flutter tests), plus Chrome math/codec tests and actual IndexedDB persistence/reopen. See the
-[implementation report](https://pub.dev/documentation/sql_engine/2.3.0/topics/Implementation-topic.html) for browser
+[implementation report](https://pub.dev/documentation/sql_engine/2.3.1/topics/Implementation-topic.html) for browser
 persistence verification and exact test conditions. Android, iOS, Windows,
 Linux, Safari and Firefox were not exercised. Web needs the usual compatible
 `sqlite3.wasm` at the application's root URL, with IndexedDB persistence; the
 example bundles an asset matching its lockfile; update it if you change the
 resolved sqlite3 version. No vector-specific setup is required.
 
-[Reproducible benchmarks and measured results](https://pub.dev/documentation/sql_engine/2.3.0/topics/Benchmarks-topic.html) include all
+[Reproducible benchmarks and measured results](https://pub.dev/documentation/sql_engine/2.3.1/topics/Benchmarks-topic.html) include all
 six requested dataset sizes; the 10,000-record runs are opt-in.
 
 ## Connect an embedding model
@@ -174,7 +174,7 @@ package. The real-embedding Flutter example includes:
 
 The bundled offline mode uses genuine precomputed document **and question**
 vectors; only its preset questions work without inference. Arbitrary questions
-use the optional server. See [the full setup](https://pub.dev/documentation/sql_engine/2.3.0/topics/Examples-topic.html).
+use the optional server. See [the full setup](https://pub.dev/documentation/sql_engine/2.3.1/topics/Examples-topic.html).
 
 ## Record API reference
 
@@ -282,7 +282,7 @@ decoded as candidates are retained; errors do not include its payload.
 
 ## Upgrade from 2.2
 
-Update to `sql_engine: ^2.3.0` and run `flutter pub get`. No application schema
+Update to `sql_engine: ^2.3.1` and run `flutter pub get`. No application schema
 version bump, model regeneration, native extension, API key or vector-specific
 initialization is required. Existing databases continue to open normally.
 Internal vector tables are only created after a vector operation is requested.

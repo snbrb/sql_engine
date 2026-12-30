@@ -1,3 +1,13 @@
+## [2.3.1] – 2026-12-30
+
+### Documentation
+- Remove the README banner image.
+- Rewrite the README in plain language with numbered steps and small examples
+  for saving, reading, updating and deleting notes, plus vector search.
+- Explain sample vectors versus real embeddings and how to run the Flutter demo.
+- Update installation instructions and hosted guide links for 2.3.1.
+- No runtime or public API changes.
+
 ## [2.3.0] – 2026-12-30
 
 ### Added

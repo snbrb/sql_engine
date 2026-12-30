@@ -11,7 +11,7 @@ import 'package:sql_engine/sql_engine.dart';
 
 ```yaml
 dependencies:
-  sql_engine: ^2.3.0
+  sql_engine: ^2.3.1
 
 dev_dependencies:
   build_runner: ^2.15.1 # Only needed when using code generation.

@@ -7,13 +7,13 @@ toolkit. Embedding generation remains an application responsibility.
 
 | Guide | Contents |
 |---|---|
-| [Database](https://pub.dev/documentation/sql_engine/2.3.0/topics/Database-topic.html) | Installation, database lifecycle, generated models, typed queries, batches, transactions, migrations, streaming and platform setup |
-| [Vector search](https://pub.dev/documentation/sql_engine/2.3.0/topics/Vector%20search-topic.html) | Collections, record CRUD, exact nearest neighbours, metrics, validation, persistence, embedding integration, error handling and performance |
-| [Full-text search](https://pub.dev/documentation/sql_engine/2.3.0/topics/Full-text%20search-topic.html) | FTS5 annotations, query modes, highlights, snippets, filtering and indexing behavior |
-| [Flutter example](https://pub.dev/documentation/sql_engine/2.3.0/topics/Examples-topic.html) | Offline real-embedding demo and live host-local MiniLM inference |
+| [Database](https://pub.dev/documentation/sql_engine/2.3.1/topics/Database-topic.html) | Installation, database lifecycle, generated models, typed queries, batches, transactions, migrations, streaming and platform setup |
+| [Vector search](https://pub.dev/documentation/sql_engine/2.3.1/topics/Vector%20search-topic.html) | Collections, record CRUD, exact nearest neighbours, metrics, validation, persistence, embedding integration, error handling and performance |
+| [Full-text search](https://pub.dev/documentation/sql_engine/2.3.1/topics/Full-text%20search-topic.html) | FTS5 annotations, query modes, highlights, snippets, filtering and indexing behavior |
+| [Flutter example](https://pub.dev/documentation/sql_engine/2.3.1/topics/Examples-topic.html) | Offline real-embedding demo and live host-local MiniLM inference |
 
 The database, vector and FTS guides are also included as topics in the generated
-[2.3.0 API reference](https://pub.dev/documentation/sql_engine/2.3.0/), so they can
+[2.3.1 API reference](https://pub.dev/documentation/sql_engine/2.3.1/), so they can
 be read without checking out the repository.
 
 ## Examples
@@ -29,10 +29,10 @@ be read without checking out the repository.
 
 ## Evidence and release information
 
-- [Changelog](https://pub.dev/packages/sql_engine/versions/2.3.0/changelog).
-- [Benchmark methodology, results and memory limits](https://pub.dev/documentation/sql_engine/2.3.0/topics/Benchmarks-topic.html).
-- [Vector implementation and platform verification](https://pub.dev/documentation/sql_engine/2.3.0/topics/Implementation-topic.html).
-- [Real-embedding provenance, test results and screenshot](https://pub.dev/documentation/sql_engine/2.3.0/topics/Verification-topic.html).
+- [Changelog](https://pub.dev/packages/sql_engine/versions/2.3.1/changelog).
+- [Benchmark methodology, results and memory limits](https://pub.dev/documentation/sql_engine/2.3.1/topics/Benchmarks-topic.html).
+- [Vector implementation and platform verification](https://pub.dev/documentation/sql_engine/2.3.1/topics/Implementation-topic.html).
+- [Real-embedding provenance, test results and screenshot](https://pub.dev/documentation/sql_engine/2.3.1/topics/Verification-topic.html).
 
 ## Build the API documentation locally
 

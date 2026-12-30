@@ -1,47 +1,28 @@
 # sql_engine
 
-SQLite storage, queries and local AI retrieval for Dart and Flutter.
+Save and search data with SQLite in Dart and Flutter.
 
-![sql_engine banner](https://raw.githubusercontent.com/snbrb/sql_engine/main/assets/banner01.png)
+Use it to store app data, find rows, search text, or find similar AI embeddings.
+You do not need a separate database server.
 
-SQL Engine combines a small database API with optional model generation,
-migrations, live queries, full-text search and persistent vector collections.
-Generate embeddings with your preferred model, store them locally, and retrieve
-related records without running a separate vector database.
+## 1. Install
 
-## Install
+Add this to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  sql_engine: ^2.3.0
+  sql_engine: ^2.3.1
 ```
+
+Then run:
 
 ```sh
 flutter pub get
 ```
 
-Add `build_runner: ^2.15.1` to `dev_dependencies` only if you use model/code
-generation. Raw SQL and vector search work without generating code.
+## 2. Save and read a note
 
-## Features
-
-- **Vector search:** Float32 BLOB storage, cosine/L2/negative-dot-product
-  distances, exact top-K retrieval, JSON metadata and atomic batches.
-- **Full-text search:** FTS5 annotations, ranked queries, prefix/phrase modes,
-  filtering, highlights and snippets.
-- **Typed queries:** `Where`, `OrderBy`, paging, aggregates and bound values.
-- **Generated models:** table definitions, row mappers, CRUD helpers, indexes,
-  seed data, binary serializers and versioned migrations.
-- **Transactions:** queued top-level transactions, nested savepoints and typed
-  constraint/busy errors.
-- **Streaming:** cursor-based queries, change notifications and watched SQL.
-- **SQLite access:** raw SQL, pragmas, schema validation, integrity checks and
-  native database maintenance.
-
-## Vector search quick start
-
-This complete example uses small illustrative vectors. Real applications supply
-embeddings from the same model for documents and queries.
+Create `example.dart` in your project and paste this:
 
 ```dart
 import 'package:sql_engine/sql_engine.dart';
@@ -49,59 +30,105 @@ import 'package:sql_engine/sql_engine.dart';
 Future<void> main() async {
   final db = SqlEngineDatabase(enableLog: false);
   await db.open();
-  try {
-    final notes = await db.vector.createCollection(
-      name: 'notes',
-      dimensions: 3,
-      metric: VectorMetric.cosine,
-    );
-    await notes.upsertAll([
-      VectorRecord(
-        id: 'flutter',
-        embedding: [1.0, 0.1, 0.0],
-        metadata: {'title': 'Building Flutter interfaces'},
-      ),
-      VectorRecord(
-        id: 'cooking',
-        embedding: [0.0, 1.0, 0.0],
-        metadata: {'title': 'Baking bread'},
-      ),
-    ]);
 
-    final hits = await notes.search(embedding: [1.0, 0.0, 0.0], topK: 2);
-    for (final hit in hits) {
-      print('${hit.metadata?['title']}: ${hit.distance}');
-    }
-  } finally {
-    await db.close();
-  }
+  await db.executeScript(
+    'CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT)',
+  );
+
+  await db.insertRow('notes', {'title': 'Buy milk'});
+
+  final notes = await db.query('notes');
+  print(notes.first['title']); // Buy milk
+
+  await db.close();
 }
 ```
 
-Native connections default to a temporary in-memory database. For native
-persistence, pass `dbPath` pointing to a writable application database file.
-Web uses the existing IndexedDB driver and requires a compatible SQLite WASM
-asset. Vector tables are created lazily, independently of application migrations.
-No new package dependency, native vector extension, cloud service or API key is
-required by vector storage/search.
+Run it:
 
-Collection methods: `createCollection`, `getCollection`, `listCollections` and
-`deleteCollection`. Record methods: `insert`, `insertAll`, `upsert`, `upsertAll`,
-`get`, `getAll`, `exists`, `count`, `delete`, `deleteAll`, `clear` and `search`.
-Insert rejects duplicate IDs; upsert creates or replaces embedding/metadata.
-Clear retains the collection; deleting a collection removes its records too.
+```sh
+dart run example.dart
+```
 
-| Metric | Returned distance | Ranking |
-|---|---|---|
-| `cosine` | `1 - cosine similarity` | Smaller is better; zero vectors rejected |
-| `euclidean` | L2 distance | Smaller is better |
-| `dotProduct` | Negative dot product | Higher dot products rank first |
+This example uses a temporary database on native platforms. To keep data between
+runs, give `dbPath` a writable file path in your app. When using a saved file,
+create tables once or use `CREATE TABLE IF NOT EXISTS`.
 
-Equal distances use deterministic ID ordering. Search omits embeddings from
-hits unless `includeEmbedding: true`. Empty/mismatched vectors, non-finite
-numbers, Float32 overflow and corrupt stored vectors fail explicitly.
+## 3. Update, find, and delete
 
-## Flutter demo with real embeddings
+Try these lines inside the example above, **before `db.close()`**:
+
+```dart
+// Change the note.
+await db.updateWhere('notes', {'title': 'Buy eggs'}, Where.eq('id', 1));
+
+// Find it by its title.
+final matches = await db.query('notes', where: Where.eq('title', 'Buy eggs'));
+print(matches.first['title']); // Buy eggs
+
+// Remove it.
+await db.deleteWhere('notes', Where.eq('id', 1));
+```
+
+You can use these methods without code generation.
+
+## 4. Find similar AI embeddings
+
+An **embedding** is a list of numbers from an AI model. Similar text usually
+has similar embeddings.
+
+SQL Engine saves these numbers and finds the closest matches. Your app supplies
+the embeddings; SQL Engine does not generate them.
+
+Here is a complete example. The small numbers are made up to show how the API
+works. The next section shows a demo with real embeddings.
+
+```dart
+import 'package:sql_engine/sql_engine.dart';
+
+Future<void> main() async {
+  final db = SqlEngineDatabase(enableLog: false);
+  await db.open();
+
+  final documents = await db.vector.createCollection(
+    name: 'documents',
+    dimensions: 2, // Each embedding has two numbers in this example.
+  );
+
+  await documents.insert(
+    id: 'flutter',
+    embedding: [1.0, 0.0],
+    metadata: {'text': 'Build a Flutter app'},
+  );
+
+  await documents.insert(
+    id: 'cooking',
+    embedding: [0.0, 1.0],
+    metadata: {'text': 'Bake some bread'},
+  );
+
+  final hits = await documents.search(
+    embedding: [1.0, 0.1],
+    topK: 1, // Return the closest match.
+  );
+
+  print(hits.first.metadata?['text']); // Build a Flutter app
+
+  await db.close();
+}
+```
+
+Use the **same embedding model** for your documents and questions. Set
+`dimensions` to the number of values that model returns.
+
+Results come back with the closest match first. A smaller `distance` means a
+closer match. Use `upsert` instead of `insert` when you want to replace a record
+with the same ID.
+
+## 5. Try the Flutter demo with real embeddings
+
+Download and extract the [package source](https://pub.dev/api/archives/sql_engine-2.3.1.tar.gz).
+Open a terminal in that folder, then run:
 
 ```sh
 cd example
@@ -109,92 +136,30 @@ flutter pub get
 flutter run -d chrome
 ```
 
-Open **Vector search with real embeddings**:
+Open **Vector search with real embeddings**.
 
-- **Offline mode:** genuine MiniLM document and question embeddings are bundled,
-  so eight preset questions work immediately without inference or credentials.
-- **Live mode:** a host-local MiniLM ONNX server embeds arbitrary new questions;
-  Flutter performs the SQLite search on the device/browser.
+Choose a sample question to search the saved notes. This mode uses real,
+precomputed embeddings and works without an API key or model server.
 
-Actual tested question: “Which garment would protect me from icy wind?” ranked
-the winter jacket first, cosine distance **0.3898**. The eight labeled sample
-questions all retrieved their expected first match, with complete rankings
-checked against independent NumPy results after database close/reopen. These
-small sample results are not a general embedding-quality benchmark.
+To type your own questions, follow the [local embedding server setup](https://pub.dev/documentation/sql_engine/2.3.1/topics/Examples-topic.html).
+The server makes the embedding; Flutter searches the data in SQLite.
 
-See the [example setup](https://pub.dev/documentation/sql_engine/2.3.0/topics/Examples-topic.html) for the optional local server,
-model provenance, mobile networking notes and live verification commands.
-The model runs on the host computer in live mode, not inside the Flutter app.
-Embedding generation and LLM inference are outside the SQL Engine module.
+## More examples
 
-## Database quick start
+- [Database guide](https://pub.dev/documentation/sql_engine/2.3.1/topics/Database-topic.html): saving data, generated models, transactions, and migrations.
+- [Vector search guide](https://pub.dev/documentation/sql_engine/2.3.1/topics/Vector%20search-topic.html): batches, distance types, errors, and performance.
+- [Text search guide](https://pub.dev/documentation/sql_engine/2.3.1/topics/Full-text%20search-topic.html): find words and phrases with SQLite FTS5.
+- [API reference](https://pub.dev/documentation/sql_engine/2.3.1/): all public classes and methods.
+- [Changelog](https://pub.dev/packages/sql_engine/versions/2.3.1/changelog): what changed in each release.
 
-```dart
-final db = SqlEngineDatabase(enableLog: false);
-await db.open();
-try {
-  await db.executeScript('''
-    CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT NOT NULL);
-  ''');
-  await db.insertRow('notes', {'title': 'Learn Flutter'});
-  final rows = await db.query(
-    'notes',
-    where: Where.like('title', '%Flutter%'),
-    orderBy: [OrderBy.asc('id')],
-  );
-  print(rows);
-} finally {
-  await db.close();
-}
-```
+## A few things to know
 
-Define models with `@SqlTable` and `@SqlSchema`, then run
-`dart run build_runner build` for generated table/CRUD/mapping helpers. The
-`@SqlDatabase` annotation can generate an application database that registers
-its models automatically. Add `@SqlSearchable(columns: ['title'])` to enable a
-managed FTS5 index on an appropriate table.
+- Web apps need a matching `sqlite3.wasm` file. The example app includes one.
+- Large vector searches can slow down your app. For big collections, consider
+  running search in a background isolate on native platforms.
+- Vector search cannot filter by metadata yet. See the vector guide for limits.
+- Vector storage and search were tested on macOS ARM64 and Chrome. See the
+  guides for platform details and setup.
 
-## Guides and API reference
-
-| Documentation | Contents |
-|---|---|
-| [Documentation index](https://pub.dev/documentation/sql_engine/2.3.0/topics/Documentation-topic.html) | All guides, examples and verification tools |
-| [Database guide](https://pub.dev/documentation/sql_engine/2.3.0/topics/Database-topic.html) | Models, queries, batches, transactions, migrations, streams and platform setup |
-| [Vector search guide](https://pub.dev/documentation/sql_engine/2.3.0/topics/Vector%20search-topic.html) | API reference, validation, metrics, storage, embedding integration and error handling |
-| [Full-text search guide](https://pub.dev/documentation/sql_engine/2.3.0/topics/Full-text%20search-topic.html) | FTS5 setup, query modes, filtering, highlights and index behavior |
-| [Real-embedding example](https://pub.dev/documentation/sql_engine/2.3.0/topics/Examples-topic.html) | Offline Flutter demo and fresh host-local inference |
-| [API reference](https://pub.dev/documentation/sql_engine/2.3.0/) | Public classes, methods and developer-guide topics |
-| [Benchmarks](https://pub.dev/documentation/sql_engine/2.3.0/topics/Benchmarks-topic.html) | Reproduction commands, full dataset matrix and measured memory/timings |
-| [Changelog](https://pub.dev/packages/sql_engine/versions/2.3.0/changelog) | Release history and upgrade notes |
-
-The database/vector/FTS guides are included as topic pages in the hosted API
-reference as well as Markdown files in the package archive. Generate them
-locally with `dart doc --validate-links`.
-
-## Performance and platform limits
-
-Vector search evaluates every candidate: `O(ND + N log K)` time, plus sorting the
-final K results. A cursor and bounded heap avoid loading/sorting all candidates.
-Math runs on the calling isolate; large searches can affect UI responsiveness.
-Use an application-owned worker isolate on native platforms where appropriate.
-There is no automatic background execution, ANN index, native acceleration,
-metadata candidate filtering, hybrid FTS/vector ranking or reactive vector API
-in 2.3.0. Post-filtering top-K hits does not produce the nearest K eligible items.
-
-Vector persistence/retrieval was verified with macOS ARM64 Dart/Flutter tests and
-Chrome SQLite WASM/IndexedDB, including the live Flutter demo. Android, iOS,
-Windows, Linux, Safari and Firefox were not exercised for this feature. The
-package declares Dart `>=3.7.2 <4.0.0` and Flutter `>=3.22.0`; selected dependencies
-may require a newer SDK. Release checks used Dart 3.14.3 and Flutter 3.50.3.
-
-The web example includes the SQLite WASM asset matching its dependency lockfile.
-Serve the corresponding upstream `sqlite3.wasm` in other web applications and
-update it when changing sqlite3 versions. Native file paths and mobile access
-to a host-local model server need normal application/platform configuration.
-
-## Support and license
-
-[Report an issue](https://github.com/snbrb/sql_engine/issues) or contribute through
-[GitHub](https://github.com/snbrb/sql_engine). SQL Engine is [MIT licensed](https://opensource.org/license/mit/).
-Third-party model and SQLite WASM provenance are documented with the example;
-model weights are not distributed with this package.
+SQL Engine is [MIT licensed](https://opensource.org/license/mit/).
+[Report an issue](https://github.com/snbrb/sql_engine/issues).
