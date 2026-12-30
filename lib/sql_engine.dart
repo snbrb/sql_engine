@@ -1,3 +1,12 @@
+/// SQLite storage, typed queries, full-text search and local vector retrieval.
+///
+/// {@category Documentation}
+/// {@category Examples}
+/// {@category Benchmarks}
+/// {@category Verification}
+/// {@category Implementation}
+library;
+
 // Re-export dart core libraries
 export 'dart:convert';
 export 'dart:typed_data';
@@ -18,3 +27,7 @@ export 'src/query/sql_identifier.dart';
 export 'src/query/where.dart';
 export 'src/search/sql_search.dart';
 export 'src/utils/sql_codec.dart';
+export 'src/vector/vector_engine.dart';
+export 'src/vector/vector_exception.dart';
+export 'src/vector/vector_metric.dart';
+export 'src/vector/vector_record.dart';

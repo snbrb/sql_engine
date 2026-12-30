@@ -13,6 +13,7 @@ import '../query/where.dart';
 import '../search/search_sql.dart';
 import '../search/sql_search.dart';
 import '../utils/db_utils.dart';
+import '../vector/vector_engine.dart';
 import './sql_engine_migration.dart';
 import './sql_query_event.dart';
 import 'sql_engine_table.dart';
@@ -42,6 +43,8 @@ final RegExp _pragmaValue = RegExp(r'^[A-Za-z0-9_\-.]+$');
 /// final adults = await db.query('users', where: Where.gte('age', 18));
 /// await db.close();
 /// ```
+///
+/// {@category Database}
 class SqlEngineDatabase {
   /// Database file path (`':memory:'` for an in-memory database).
   final String dbPath;
@@ -77,6 +80,9 @@ class SqlEngineDatabase {
 
   /// Threshold for [onSlowQuery]. Defaults to 200 ms.
   final Duration slowQueryThreshold;
+
+  /// Optional persistent vector storage; internal schema is created on first use.
+  late final VectorEngine vector = VectorEngine(this);
 
   CommonDatabase? _db;
   Future<void>? _opening;
@@ -904,11 +910,23 @@ class SqlEngineDatabase {
         _emit(sql, <Object?>['<${rows.length} rows>'], sw, rowCount: total);
         return total;
       } on Object catch (e) {
-        _emit(sql, const <Object?>[], sw, error: e);
+        // Batch parameters can contain sensitive BLOBs and JSON. sqlite3 errors
+        // retain the last row's bound values, even though batch events do not.
+        final Object safeError =
+            e is SqliteException
+                ? SqliteException(
+                  extendedResultCode: e.extendedResultCode,
+                  message: e.message,
+                  causingStatement: e.causingStatement,
+                  operation: e.operation,
+                  offset: e.offset,
+                )
+                : e;
+        _emit(sql, const <Object?>[], sw, error: safeError);
         if (e is ArgumentError) {
           rethrow;
         }
-        throw SqlEngineException.wrap('Error executing query: $sql', e);
+        throw SqlEngineException.wrap('Error executing query: $sql', safeError);
       } finally {
         stmt?.close();
       }

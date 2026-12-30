@@ -5,6 +5,7 @@ import 'advanced_example.dart';
 import 'models/app_database.dart';
 import 'models/user.dart';
 import 'search_example.dart';
+import 'semantic_search_example.dart';
 
 class SqlEngineHomePage extends StatefulWidget {
   const SqlEngineHomePage({super.key});
@@ -142,6 +143,14 @@ class _SqlEngineHomePageState extends State<SqlEngineHomePage> {
         'Full-text search (2.2)',
         () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const SearchExamplePage()),
+        ),
+      ),
+      MapEntry(
+        'Vector search with real embeddings',
+        () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const SemanticSearchExamplePage(),
+          ),
         ),
       ),
     ];

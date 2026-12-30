@@ -1,0 +1,28 @@
+dartdoc:
+  categories:
+    Documentation:
+      markdown: doc/README.md
+    Examples:
+      markdown: example/README.md
+    Benchmarks:
+      markdown: benchmark/README.md
+    Verification:
+      markdown: doc/real_embedding_example.md
+    Implementation:
+      markdown: doc/vector_search_implementation.md
+    Database:
+      markdown: doc/database.md
+    Vector search:
+      markdown: doc/vector_search.md
+    Full-text search:
+      markdown: doc/full_text_search.md
+  categoryOrder:
+    - Documentation
+    - Database
+    - Vector search
+    - Full-text search
+    - Examples
+    - Benchmarks
+    - Verification
+    - Implementation
+  showUndocumentedCategories: true

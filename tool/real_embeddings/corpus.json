@@ -1,0 +1,23 @@
+{
+  "documents": [
+    {"id": "flutter", "title": "Build a Flutter interface", "text": "Flutter builds Android and iOS applications from reusable widgets. A single Dart codebase can create responsive mobile user interfaces.", "category": "development"},
+    {"id": "offline", "title": "Read notes without internet", "text": "SQLite stores application data on the device. Downloaded notes remain available to read and search offline, even when the phone has no internet connection.", "category": "development"},
+    {"id": "vegetarian", "title": "Remember a food preference", "text": "The customer prefers vegetarian meals and avoids meat and fish. Recommend plant-based dishes, vegetables, beans and lentils when suggesting dinner.", "category": "memory"},
+    {"id": "jacket", "title": "An insulated winter jacket", "text": "A padded winter jacket with an insulated lining keeps the wearer warm in cold weather. Its thick hood and windproof outer layer protect against freezing temperatures.", "category": "products"},
+    {"id": "returns", "title": "Return an unused purchase", "text": "Customers may send unused purchases back within thirty days for a full refund. Keep the receipt and return the item in its original packaging.", "category": "support"},
+    {"id": "password", "title": "Recover account access", "text": "If you forget your password, select Forgot password on the sign-in screen. We email a reset link so you can choose new login credentials and recover your account.", "category": "support"},
+    {"id": "bread", "title": "Bake homemade bread", "text": "Mix flour, water, salt and yeast to make bread dough. Let it rest so fermentation makes it rise, then bake the loaf in a hot oven.", "category": "cooking"},
+    {"id": "hiking", "title": "Pack for a mountain walk", "text": "Bring sturdy hiking boots, drinking water and a trail map for a mountain walk. Check the weather and tell someone your planned route before leaving.", "category": "travel"},
+    {"id": "headphones", "title": "Listen with less background noise", "text": "Noise-cancelling over-ear headphones reduce unwanted background sounds. They help you hear music clearly on busy trains and in noisy offices.", "category": "products"}
+  ],
+  "queries": [
+    {"id": "offline-question", "text": "How can I keep reading my saved notes when I have no connection?", "expectedId": "offline"},
+    {"id": "food-question", "text": "What food should I suggest to someone who does not eat meat?", "expectedId": "vegetarian"},
+    {"id": "warmth-question", "text": "What can I wear to stay comfortable in freezing weather?", "expectedId": "jacket"},
+    {"id": "refund-question", "text": "Can I get my money back if I send an unused order back?", "expectedId": "returns"},
+    {"id": "login-question", "text": "I forgot my login details. How can I get into my account?", "expectedId": "password"},
+    {"id": "music-question", "text": "How do I silence the noise around me while listening to music?", "expectedId": "headphones"},
+    {"id": "app-question", "text": "What toolkit can I use to build an Android and iPhone user interface?", "expectedId": "flutter"},
+    {"id": "baking-question", "text": "What makes homemade dough rise before baking?", "expectedId": "bread"}
+  ]
+}

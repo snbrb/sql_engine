@@ -1,0 +1,4 @@
+# Tooling only; these are not Dart/Flutter package dependencies.
+numpy==2.6.0
+onnxruntime==1.32.0
+tokenizers==1.0.1

@@ -39,3 +39,7 @@ coverage/
 dart_test.yaml
 test/stress_test.dart
 codemagic.yaml
+
+# Local development and generated Python cache files
+__pycache__/
+.venv/

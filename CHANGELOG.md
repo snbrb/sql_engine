@@ -1,3 +1,36 @@
+## [2.3.0] – 2026-12-30
+
+### Added
+- Optional `SqlEngineDatabase.vector`: lazy, versioned SQLite vector collections
+  independent of application schema generation and migrations.
+- `VectorEngine`, `VectorCollection`, `VectorMetric`, `VectorRecord` and
+  `VectorSearchResult`, plus typed vector validation/configuration/storage errors.
+- Persistent little-endian Float32 BLOBs, JSON object metadata, UTC record
+  timestamps, atomic prepared insert/upsert batches and collection/record CRUD.
+- Exact cosine, Euclidean and negative-dot-product nearest-neighbour search with
+  cursor scanning, bounded top-K selection, deterministic ties and optional
+  embedding inclusion. No native extension or new dependency is required.
+- Math/codec, persistence, rollback, concurrency, corruption and ranking tests;
+  upgrade fixture created using the published 2.2.0 package; offline example,
+  browser smoke tool, reproducible benchmarks and platform limitations.
+- Flutter semantic-search demo with genuine MiniLM embeddings, bundled offline
+  questions, optional local ONNX inference for new questions, and verification
+  against independently generated NumPy rankings after database reopen.
+
+### Documentation
+- Dedicated vector, database and full-text search guides, real-embedding setup
+  and reproduction instructions, and categorized API documentation.
+- README refreshed for 2.3.0, including installation, executable quick starts,
+  platform verification and links to the full guides.
+
+### Fixed
+- Batch SQLite errors no longer expose bound row parameters through exception
+  causes or query events. Constraint and busy error types/codes are preserved.
+
+### Limitations
+- Exact scans execute on the calling isolate. Metadata filtering, native vector
+  acceleration, ANN indexes and reactive vector queries are deferred.
+
 ## [2.2.0] – 2026-12-28
 
 ### Added

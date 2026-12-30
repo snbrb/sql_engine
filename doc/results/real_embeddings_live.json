@@ -1,0 +1,109 @@
+{
+  "mode": "fresh-local-onnx-inference",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "dimensions": 384,
+  "documents": 9,
+  "queries": 8,
+  "top1Correct": 8,
+  "allRanksMatchNumpy": true,
+  "persistedAndReopened": true,
+  "platform": "macos",
+  "dart": "3.14.3 (stable) (Tue Dec 8 00:01:08 2026 -0800) on \"macos_arm64\"",
+  "results": [
+    {
+      "query": "How can I keep reading my saved notes when I have no connection?",
+      "expectedId": "offline",
+      "actualId": "offline",
+      "distance": 0.4010297501077138,
+      "top3": [
+        "offline",
+        "password",
+        "returns"
+      ]
+    },
+    {
+      "query": "What food should I suggest to someone who does not eat meat?",
+      "expectedId": "vegetarian",
+      "actualId": "vegetarian",
+      "distance": 0.29356302660084344,
+      "top3": [
+        "vegetarian",
+        "hiking",
+        "bread"
+      ]
+    },
+    {
+      "query": "What can I wear to stay comfortable in freezing weather?",
+      "expectedId": "jacket",
+      "actualId": "jacket",
+      "distance": 0.399090078102301,
+      "top3": [
+        "jacket",
+        "hiking",
+        "vegetarian"
+      ]
+    },
+    {
+      "query": "Can I get my money back if I send an unused order back?",
+      "expectedId": "returns",
+      "actualId": "returns",
+      "distance": 0.2988020832966024,
+      "top3": [
+        "returns",
+        "password",
+        "offline"
+      ]
+    },
+    {
+      "query": "I forgot my login details. How can I get into my account?",
+      "expectedId": "password",
+      "actualId": "password",
+      "distance": 0.23839592317950042,
+      "top3": [
+        "password",
+        "returns",
+        "bread"
+      ]
+    },
+    {
+      "query": "How do I silence the noise around me while listening to music?",
+      "expectedId": "headphones",
+      "actualId": "headphones",
+      "distance": 0.4657540406615933,
+      "top3": [
+        "headphones",
+        "vegetarian",
+        "password"
+      ]
+    },
+    {
+      "query": "What toolkit can I use to build an Android and iPhone user interface?",
+      "expectedId": "flutter",
+      "actualId": "flutter",
+      "distance": 0.43011629434524334,
+      "top3": [
+        "flutter",
+        "offline",
+        "hiking"
+      ]
+    },
+    {
+      "query": "What makes homemade dough rise before baking?",
+      "expectedId": "bread",
+      "actualId": "bread",
+      "distance": 0.34434579862093784,
+      "top3": [
+        "bread",
+        "vegetarian",
+        "hiking"
+      ]
+    }
+  ],
+  "novelLiveQuery": {
+    "query": "What should I recommend for dinner to a guest who avoids animal meat?",
+    "expectedId": "vegetarian",
+    "actualId": "vegetarian",
+    "distance": 0.2766472674469497
+  }
+}

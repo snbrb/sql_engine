@@ -32,3 +32,6 @@ build/
 keys.txt
 coverage/
 
+# Local embedding example tooling
+__pycache__/
+.venv/

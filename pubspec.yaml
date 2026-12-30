@@ -1,6 +1,6 @@
 name: sql_engine
-description: A thin yet powerful SQLite layer for Dart & Flutter with code generation, typed queries, migrations, transactions and live queries.
-version: 2.2.0
+description: SQLite toolkit for Dart and Flutter with local vector search, full-text search, code generation, typed queries, migrations, transactions and live queries.
+version: 2.3.0
 homepage: https://github.com/snbrb/sql_engine
 repository: https://github.com/snbrb/sql_engine
 issue_tracker: https://github.com/snbrb/sql_engine/issues
@@ -28,7 +28,7 @@ dev_dependencies:
 
 topics:
   - sqlite
-  - sqlite-flutter
-  - sqlite3
+  - vector-search
+  - embeddings
   - sql
   - database

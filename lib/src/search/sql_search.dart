@@ -59,6 +59,8 @@ class SqlSnippet {
 }
 
 /// One full-text search hit.
+///
+/// {@category Full-text search}
 class SqlSearchResult<T> {
   /// The matching row, as a column map or a mapped model.
   final T model;
