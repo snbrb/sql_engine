@@ -117,7 +117,7 @@ query embedding. Both tools delete their temporary database after verification.
 Normal tests use the bundled vectors and mock HTTP only for client error cases;
 the actual inference path is checked by the separate live command above.
 
-[Recorded model provenance and test results](https://pub.dev/documentation/sql_engine/2.3.1/topics/Verification-topic.html)
+[Recorded model provenance and test results](https://pub.dev/documentation/sql_engine/2.4.0/topics/Verification-topic.html)
 include the pinned revision, file checksums and retrieval results. The original
 handcrafted-vector CLI example remains available at
 `dart run example/vector_search_example.dart` from the repository root.

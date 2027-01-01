@@ -18,6 +18,7 @@ String generateSqlEngineTableClass({
   List<String> createIndexes = const <String>[],
   bool softDelete = false,
   SqlSearchable? searchable,
+  bool optionalId = false,
 }) {
   //
   final String migrationCode = generateMigrationCode(migrations);
@@ -31,6 +32,7 @@ String generateSqlEngineTableClass({
     tableName: tableName,
     columns: columns,
     searchable: searchable != null,
+    optionalId: optionalId,
   );
 
   final String searchMembers =

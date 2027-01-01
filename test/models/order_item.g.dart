@@ -223,13 +223,14 @@ extension OrderItemCrud on SqlEngineDatabase {
 }
 
 class OrderItemCrudHelpers {
+  /// Inserts a row and returns its id. Leave out the id to have SQLite assign it.
   static Future<int> insert(
     SqlEngineDatabase db, {
-    required int id,
     required int orderId,
     required String productName,
     required int quantity,
     required double price,
+    int? id,
   }) async {
     return db.insertOrderItem(
       OrderItem(

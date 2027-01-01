@@ -241,11 +241,12 @@ extension GroupRowCrud on SqlEngineDatabase {
 }
 
 class GroupRowCrudHelpers {
+  /// Inserts a row and returns its id. Leave out the id to have SQLite assign it.
   static Future<int> insert(
     SqlEngineDatabase db, {
-    required int id,
     required String select,
     required bool active,
+    int? id,
     int? order,
     double? price,
     DateTime? deletedAt,

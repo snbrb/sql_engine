@@ -246,10 +246,11 @@ extension UserCrud on SqlEngineDatabase {
 }
 
 class UserCrudHelpers {
+  /// Inserts a row and returns its id. Leave out the id to have SQLite assign it.
   static Future<int> insert(
     SqlEngineDatabase db, {
-    required int id,
     required String name,
+    int? id,
     bool? male,
     DateTime? createdAt,
     DateTime? deletedAt,

@@ -1,11 +1,13 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/dart/element/nullability_suffix.dart';
 import 'package:build/build.dart';
 import 'package:source_gen/source_gen.dart';
 
 import '../../sql_engine.dart';
 import '../search/search_sql.dart';
+import '../utils/string_utils.dart';
 
 import 'extract_sql_create_table_query.dart';
 import 'extract_sql_indexes.dart';
@@ -52,10 +54,19 @@ class SqlEngineGenerator extends GeneratorForAnnotation<SqlTable> {
     final SqlSchema latest = schemas.last;
     final String createSql = extractSqlCreateTableQuery(tableName, latest);
 
-    final List<SqlEngineMigration> migrations = generateMigrations(
-      tableName,
-      schemas,
-    );
+    final List<SqlEngineMigration> migrations;
+    try {
+      migrations = generateMigrations(
+        tableName,
+        schemas,
+        onWarning: (String message) => log.warning('$className: $message'),
+      );
+    } on UnsafeMigrationException catch (e) {
+      throw InvalidGenerationSourceError(
+        'Cannot migrate $className safely. ${e.message}',
+        element: classElement,
+      );
+    }
 
     final List<SqlColumn> columns = latest.columns;
 
@@ -103,8 +114,26 @@ class SqlEngineGenerator extends GeneratorForAnnotation<SqlTable> {
       createIndexes: createIndexes,
       softDelete: softDelete,
       searchable: searchable,
+      optionalId: _acceptsNullId(classElement, columns),
     );
 
     return output;
+  }
+
+  /// Whether SQLite can assign the primary key (a single integer column) and
+  /// the model's constructor can be called without one.
+  bool _acceptsNullId(ClassElement element, List<SqlColumn> columns) {
+    final List<SqlColumn> keys =
+        columns.where((SqlColumn c) => c.primaryKey).toList();
+    if (keys.length != 1 || keys.single.type != SqlType.integer) {
+      return false;
+    }
+    final String field = StringUtils.snakeToCamel(keys.single.name);
+    return element.unnamedConstructor?.formalParameters.any(
+          (FormalParameterElement p) =>
+              p.name == field &&
+              p.type.nullabilitySuffix == NullabilitySuffix.question,
+        ) ??
+        false;
   }
 }

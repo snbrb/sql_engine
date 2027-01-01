@@ -11,7 +11,7 @@ Add this to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  sql_engine: ^2.3.1
+  sql_engine: ^2.4.0
 ```
 
 Then run:
@@ -127,7 +127,7 @@ with the same ID.
 
 ## 5. Try the Flutter demo with real embeddings
 
-Download and extract the [package source](https://pub.dev/api/archives/sql_engine-2.3.1.tar.gz).
+Download and extract the [package source](https://pub.dev/api/archives/sql_engine-2.4.0.tar.gz).
 Open a terminal in that folder, then run:
 
 ```sh
@@ -141,16 +141,16 @@ Open **Vector search with real embeddings**.
 Choose a sample question to search the saved notes. This mode uses real,
 precomputed embeddings and works without an API key or model server.
 
-To type your own questions, follow the [local embedding server setup](https://pub.dev/documentation/sql_engine/2.3.1/topics/Examples-topic.html).
+To type your own questions, follow the [local embedding server setup](https://pub.dev/documentation/sql_engine/2.4.0/topics/Examples-topic.html).
 The server makes the embedding; Flutter searches the data in SQLite.
 
 ## More examples
 
-- [Database guide](https://pub.dev/documentation/sql_engine/2.3.1/topics/Database-topic.html): saving data, generated models, transactions, and migrations.
-- [Vector search guide](https://pub.dev/documentation/sql_engine/2.3.1/topics/Vector%20search-topic.html): batches, distance types, errors, and performance.
-- [Text search guide](https://pub.dev/documentation/sql_engine/2.3.1/topics/Full-text%20search-topic.html): find words and phrases with SQLite FTS5.
-- [API reference](https://pub.dev/documentation/sql_engine/2.3.1/): all public classes and methods.
-- [Changelog](https://pub.dev/packages/sql_engine/versions/2.3.1/changelog): what changed in each release.
+- [Database guide](https://pub.dev/documentation/sql_engine/2.4.0/topics/Database-topic.html): saving data, generated models, transactions, and migrations.
+- [Vector search guide](https://pub.dev/documentation/sql_engine/2.4.0/topics/Vector%20search-topic.html): batches, distance types, errors, and performance.
+- [Text search guide](https://pub.dev/documentation/sql_engine/2.4.0/topics/Full-text%20search-topic.html): find words and phrases with SQLite FTS5.
+- [API reference](https://pub.dev/documentation/sql_engine/2.4.0/): all public classes and methods.
+- [Changelog](https://pub.dev/packages/sql_engine/versions/2.4.0/changelog): what changed in each release.
 
 ## A few things to know
 

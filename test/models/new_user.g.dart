@@ -252,6 +252,7 @@ extension NewUserCrud on SqlEngineDatabase {
 }
 
 class NewUserCrudHelpers {
+  /// Inserts a row and returns its id.
   static Future<int> insert(
     SqlEngineDatabase db, {
     required String uid,

@@ -297,8 +297,88 @@ class SqlEngineDatabase {
   }
 
   void _applyMigrations(CommonDatabase db, int fromVersion, int toVersion) {
+    final bool rebuilds = migrations.any(
+      (SqlEngineMigration m) =>
+          m.rebuildsTable && m.version > fromVersion && m.version <= toVersion,
+    );
+    if (!rebuilds) {
+      _runMigrations(db, fromVersion, toVersion);
+      return;
+    }
+    // Dropping the old copy of a table must not cascade into the tables that
+    // reference it. Both pragmas only take effect outside a transaction.
+    final Object? foreignKeys =
+        db.select('PRAGMA foreign_keys').first.values.first;
+    final Object? legacyAlter =
+        db.select('PRAGMA legacy_alter_table').first.values.first;
+    db.execute('PRAGMA foreign_keys = OFF');
+    db.execute('PRAGMA legacy_alter_table = ON');
+    try {
+      _runMigrations(db, fromVersion, toVersion, checkForeignKeys: true);
+    } finally {
+      db.execute('PRAGMA legacy_alter_table = $legacyAlter');
+      db.execute('PRAGMA foreign_keys = $foreignKeys');
+    }
+  }
+
+  void _runMigration(CommonDatabase db, SqlEngineMigration migration) {
+    final String? table = migration.table;
+    if (table == null || migration.removedColumns.isEmpty) {
+      db.execute(migration.up);
+      return;
+    }
+
+    final Set<String> removed = <String>{
+      for (final String c in migration.removedColumns) c.toLowerCase(),
+    };
+    final Set<String> present = <String>{
+      for (final Row r in db.select(
+        'PRAGMA table_info(${quoteIdentifier(table)})',
+      ))
+        '${r['name']}'.toLowerCase(),
+    };
+    if (present.isNotEmpty && present.intersection(removed).isEmpty) {
+      return; // Already removed, e.g. by hand or before a rollback.
+    }
+
+    for (final Row index in db.select(
+      'PRAGMA index_list(${quoteIdentifier(table)})',
+    )) {
+      final String name = index['name'] as String;
+      if (index['origin'] == 'c' &&
+          db
+              .select('PRAGMA index_info(${quoteIdentifier(name)})')
+              .any((Row r) => removed.contains('${r['name']}'.toLowerCase()))) {
+        db.execute('DROP INDEX ${quoteIdentifier(name)}');
+      }
+    }
+
+    // Replacing a table also discards its indexes and triggers.
+    final List<String> attached =
+        migration.rebuildsTable
+            ? <String>[
+              for (final Row r in db.select(
+                "SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') "
+                'AND lower(tbl_name) = lower(?) AND sql IS NOT NULL',
+                <Object?>[table],
+              ))
+                r['sql'] as String,
+            ]
+            : const <String>[];
+    db.execute(migration.up);
+    attached.forEach(db.execute);
+  }
+
+  void _runMigrations(
+    CommonDatabase db,
+    int fromVersion,
+    int toVersion, {
+    bool checkForeignKeys = false,
+  }) {
     db.execute('BEGIN IMMEDIATE');
     try {
+      final int violations =
+          checkForeignKeys ? db.select('PRAGMA foreign_key_check').length : 0;
       // Triggers would block or distort schema changes; rebuilt below.
       _dropSearchIndexes(db);
       for (int v = fromVersion + 1; v <= toVersion; v++) {
@@ -307,7 +387,7 @@ class SqlEngineDatabase {
           'Missing migration for version $v',
         );
         for (final SqlEngineMigration migration in step) {
-          db.execute(migration.up);
+          _runMigration(db, migration);
         }
         db.execute(
           'INSERT OR REPLACE INTO _migrations (version, description, applied_at, rolled_back_at) VALUES (?, ?, ?, NULL);',
@@ -318,6 +398,13 @@ class SqlEngineDatabase {
           ],
         );
         db.execute('PRAGMA user_version = $v;');
+      }
+      if (checkForeignKeys &&
+          db.select('PRAGMA foreign_key_check').length > violations) {
+        throw SqlMigrationException(
+          'Migration from version $fromVersion to $toVersion would break '
+          'foreign keys',
+        );
       }
       _syncSearchIndexes(db);
       db.execute('COMMIT');

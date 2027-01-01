@@ -1,3 +1,32 @@
+## [2.4.0] – 2027-01-01
+
+### Fixed
+- Generated `<Model>CrudHelpers.insert` no longer requires the id when SQLite can
+  assign it (an integer primary key and a nullable model field), as the database
+  guide already showed.
+- Generated migrations now remove columns that the next `@SqlSchema` leaves out.
+  They used to stay in upgraded databases, and a `NOT NULL` one made every later
+  insert fail. Tables are rebuilt when SQLite cannot drop the column directly.
+  **The removed column's data is deleted.** After regenerating, this applies to
+  databases that have not yet passed that version.
+- A `renamedFrom` kept in later schema versions is no longer applied again when a
+  column with the old name is added back.
+
+### Changed
+- The build fails when a schema version adds a `NOT NULL` column without a
+  `defaultValue`, or removes the primary key. The former used to create a nullable
+  column in upgraded databases only.
+- The build warns when a removed column looks like a rename without `renamedFrom`.
+
+### Added
+- `SqlEngineMigration.table`, `removedColumns` and `rebuildsTable` (optional).
+
+### Upgrade note
+- Databases already upgraded by an earlier release keep the leftover column. Remove
+  it once after `open()`, if `PRAGMA table_info(<table>)` still lists it:
+  `ALTER TABLE <table> DROP COLUMN <column>`. Drop indexes that use it first; a
+  `UNIQUE` column needs a table rebuild.
+
 ## [2.3.1] – 2026-12-30
 
 ### Documentation

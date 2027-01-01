@@ -195,10 +195,11 @@ extension UserMgCrud on SqlEngineDatabase {
 }
 
 class UserMgCrudHelpers {
+  /// Inserts a row and returns its id. Leave out the id to have SQLite assign it.
   static Future<int> insert(
     SqlEngineDatabase db, {
-    required int id,
     required String fullName,
+    int? id,
     String? email,
   }) async {
     return db.insertUserMg(UserMg(id: id, fullName: fullName, email: email));

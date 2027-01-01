@@ -11,7 +11,7 @@ import 'package:sql_engine/sql_engine.dart';
 
 ```yaml
 dependencies:
-  sql_engine: ^2.3.1
+  sql_engine: ^2.4.0
 
 dev_dependencies:
   build_runner: ^2.15.1 # Only needed when using code generation.
@@ -75,8 +75,13 @@ part 'note.g.dart';
 @SqlSchema(
   version: 1,
   columns: [
-    SqlColumn(name: 'id', type: SqlType.integer, primaryKey: true,
-      autoincrement: true, nullable: false),
+    SqlColumn(
+      name: 'id',
+      type: SqlType.integer,
+      primaryKey: true,
+      autoincrement: true,
+      nullable: false,
+    ),
     SqlColumn(name: 'title', type: SqlType.text, nullable: false),
   ],
 )
@@ -95,13 +100,16 @@ final db = SqlEngineDatabase(dbPath: 'notes.sqlite', enableLog: false)
   ..registerTable([const NoteTable()]);
 await db.open();
 try {
-  await NoteCrudHelpers.insert(db, title: 'Learn Flutter');
+  final id = await NoteCrudHelpers.insert(db, title: 'Learn Flutter');
   final notes = await NoteCrudHelpers.findAll(db);
-  print(notes);
+  print('Saved note $id: ${notes.first.title}');
 } finally {
   await db.close();
 }
 ```
+
+SQLite assigns the `id` when you leave it out, and `insert` returns it. This
+needs an integer primary key and a nullable field, such as `final int? id`.
 
 For automatic registration, define an application database in a separate file:
 
@@ -213,6 +221,19 @@ For annotated tables, retain earlier `@SqlSchema` definitions and add the next
 version, update `@SqlTable.version`, regenerate, and review the emitted SQL.
 For manual registration, provide the appropriate `SqlEngineMigration` list.
 Bump the database's `version` when upgrading an application schema.
+
+Leaving a column out of the next `@SqlSchema` **deletes the column and its data**
+when a user's database upgrades. To rename a column instead, set `renamedFrom`
+on the new one:
+
+```dart
+SqlColumn(name: 'heading', type: SqlType.text, renamedFrom: 'title'),
+```
+
+The build stops with an explanation when a change cannot be applied to existing
+rows: a new `NOT NULL` column without a `defaultValue`, or a removed primary key.
+Changing the type or constraints of an existing column is not migrated; only new
+installations get the new definition.
 
 On open, SQL Engine reads `PRAGMA user_version`, rejects downgrades, runs all
 missing migration steps atomically and records history in `_migrations`.

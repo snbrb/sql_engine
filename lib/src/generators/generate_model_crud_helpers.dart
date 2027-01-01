@@ -2,11 +2,14 @@ import '../../sql_engine.dart';
 import '../utils/string_utils.dart';
 import 'generate_search_helpers.dart';
 
+/// With [optionalId], `insert` may be called without the primary key, so that
+/// SQLite assigns it. The model's constructor must accept a null key.
 String generateModelCrudHelpers({
   required String className,
   required String tableName,
   required List<SqlColumn> columns,
   bool searchable = false,
+  bool optionalId = false,
 }) {
   final StringBuffer methodBuffer = StringBuffer();
 
@@ -15,21 +18,24 @@ String generateModelCrudHelpers({
   final List<SqlColumn> nullableCols =
       columns.where((SqlColumn c) => c.nullable).toList();
 
-  final String namedRequired = nonNullCols
-      .map((SqlColumn c) {
-        final String name = StringUtils.snakeToCamel(c.name);
-        final String type = StringUtils.inferDartType(c);
-        return 'required $type $name';
-      })
-      .join(',\n    ');
+  String parameter(SqlColumn c, {required bool optional}) {
+    final String name = StringUtils.snakeToCamel(c.name);
+    final String type = StringUtils.inferDartType(c);
+    return optional ? '$type? $name' : 'required $type $name';
+  }
 
-  final String namedOptional = nullableCols
-      .map((SqlColumn c) {
-        final String name = StringUtils.snakeToCamel(c.name);
-        final String type = StringUtils.inferDartType(c);
-        return '$type? $name';
-      })
-      .join(',\n    ');
+  final String params = <String>[
+    ...nonNullCols.map((SqlColumn c) => parameter(c, optional: false)),
+    ...nullableCols.map((SqlColumn c) => parameter(c, optional: true)),
+  ].join(',\n    ');
+
+  final String insertParams = <String>[
+    for (final SqlColumn c in nonNullCols)
+      if (!(optionalId && c.primaryKey)) parameter(c, optional: false),
+    for (final SqlColumn c in nonNullCols)
+      if (optionalId && c.primaryKey) parameter(c, optional: true),
+    ...nullableCols.map((SqlColumn c) => parameter(c, optional: true)),
+  ].join(',\n    ');
 
   final String argList = <String>[
     ...nonNullCols.map(
@@ -43,9 +49,9 @@ String generateModelCrudHelpers({
   ].join(',\n      ');
 
   methodBuffer.writeln('''
+  ${optionalId ? '/// Inserts a row and returns its id. Leave out the id to have SQLite assign it.' : '/// Inserts a row and returns its id.'}
   static Future<int> insert(SqlEngineDatabase db, {
-    $namedRequired${nullableCols.isNotEmpty ? ',' : ''}
-    ${namedOptional.isNotEmpty ? namedOptional : ''}
+    $insertParams,
   }) async {
     return db.insert$className($className(
       $argList
@@ -53,8 +59,7 @@ String generateModelCrudHelpers({
   }
 
   static Future<void> update(SqlEngineDatabase db, {
-    $namedRequired${nullableCols.isNotEmpty ? ',' : ''}
-    ${namedOptional.isNotEmpty ? namedOptional : ''}
+    $params,
   }) async {
     await db.update$className($className(
       $argList
@@ -62,8 +67,7 @@ String generateModelCrudHelpers({
   }
 
   static Future<void> upsert(SqlEngineDatabase db, {
-    $namedRequired${nullableCols.isNotEmpty ? ',' : ''}
-    ${namedOptional.isNotEmpty ? namedOptional : ''}
+    $params,
   }) async {
     await db.upsert$className($className(
       $argList

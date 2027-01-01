@@ -209,12 +209,13 @@ extension OrderCrud on SqlEngineDatabase {
 }
 
 class OrderCrudHelpers {
+  /// Inserts a row and returns its id. Leave out the id to have SQLite assign it.
   static Future<int> insert(
     SqlEngineDatabase db, {
-    required int id,
     required int customerId,
     required DateTime orderDate,
     required double total,
+    int? id,
   }) async {
     return db.insertOrder(
       Order(id: id, customerId: customerId, orderDate: orderDate, total: total),

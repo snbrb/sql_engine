@@ -188,7 +188,6 @@ void main() {
             nullable: false,
             defaultValue: 0,
           ),
-          SqlColumn(name: 'bad', type: SqlType.integer, nullable: false),
         ]),
         s(3, const <SqlColumn>[
           SqlColumn(name: 'id', type: SqlType.integer),
@@ -199,21 +198,17 @@ void main() {
             nullable: false,
             defaultValue: 0,
           ),
-          SqlColumn(name: 'bad', type: SqlType.integer, nullable: false),
         ]),
       ]);
-      expect(m.map((SqlEngineMigration e) => e.version), <int>[2, 3]);
-      expect(m[0].up, contains('RENAME COLUMN "old" TO "neu"'));
+      expect(m.map((SqlEngineMigration e) => e.version), <int>[2, 2, 3]);
+      expect(m[0].up, 'ALTER TABLE "t" DROP COLUMN "gone";');
+      expect(m[0].removedColumns, <String>['gone']);
+      expect(m[1].up, contains('RENAME COLUMN "old" TO "neu"'));
       expect(
-        m[0].up,
+        m[1].up,
         contains('ADD COLUMN "added" integer NOT NULL DEFAULT 0'),
       );
-      expect(
-        m[0].up,
-        contains('WARNING: Cannot add NOT NULL column without default'),
-      );
-      expect(m[0].up, contains('Column "gone" removed'));
-      expect(m[1].up, contains('No changes from v2 to v3'));
+      expect(m[2].up, contains('No changes from v2 to v3'));
       expect(m[0].description, contains('version 2'));
     });
 

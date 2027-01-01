@@ -21,6 +21,10 @@ workflows:
         script: dart format --set-exit-if-changed .
       - name: Analyze
         script: dart analyze --fatal-infos
+      - name: Check generated code is up to date
+        script: |
+          dart run build_runner build
+          git diff --exit-code -- test/models
       - name: Unit tests with coverage
         script: flutter test --coverage
       - name: Example app tests

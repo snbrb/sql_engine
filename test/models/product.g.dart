@@ -274,11 +274,12 @@ extension ProductSearch on SqlEngineDatabase {
 }
 
 class ProductCrudHelpers {
+  /// Inserts a row and returns its id. Leave out the id to have SQLite assign it.
   static Future<int> insert(
     SqlEngineDatabase db, {
-    required int id,
     required String name,
     required double price,
+    int? id,
     String? description,
     DateTime? deletedAt,
   }) async {
